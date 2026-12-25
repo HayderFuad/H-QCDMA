@@ -1,0 +1,27 @@
+# Build outputs
+Build/Debug/*
+Build/Release/*
+!Build/Debug/.gitkeep
+!Build/Release/.gitkeep
+
+# Temporary and runtime logs
+Logs/*
+!Logs/.gitkeep
+
+# Original untrusted binaries (keep hashes & inventories in Git, not raw executables)
+Original/Installer/*.exe
+Original/Installer/*.msi
+Original/Installer/*.bin
+Original/Extracted/
+
+# Ghidra large binary caches / temp locks
+ReverseEngineering/Ghidra/*.lock
+ReverseEngineering/Ghidra/*.rep/
+
+# .NET / Node artifacts
+bin/
+obj/
+node_modules/
+*.user
+*.suo
+.vs/
