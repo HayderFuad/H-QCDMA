@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>HQcdma.Protocols</RootNamespace>
+    <AssemblyName>H-QCDMA.Protocols</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\H-QCDMA.Core.csproj" />
+    <ProjectReference Include="..\Security\H-QCDMA.Security.csproj" />
+  </ItemGroup>
+</Project>

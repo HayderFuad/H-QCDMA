@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>HQcdma.DeviceManager</RootNamespace>
+    <AssemblyName>H-QCDMA.DeviceManager</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\H-QCDMA.Core.csproj" />
+    <ProjectReference Include="..\Communication\H-QCDMA.Communication.csproj" />
+    <ProjectReference Include="..\Protocols\H-QCDMA.Protocols.csproj" />
+    <ProjectReference Include="..\Database\H-QCDMA.Database.csproj" />
+    <ProjectReference Include="..\Configuration\H-QCDMA.Configuration.csproj" />
+    <ProjectReference Include="..\Security\H-QCDMA.Security.csproj" />
+    <ProjectReference Include="..\Logging\H-QCDMA.Logging.csproj" />
+  </ItemGroup>
+</Project>

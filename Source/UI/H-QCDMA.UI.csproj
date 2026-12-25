@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>HQcdma.UI</RootNamespace>
+    <AssemblyName>H-QCDMA</AssemblyName>
+    <ApplicationIcon>Assets\hqcdma.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\H-QCDMA.Core.csproj" />
+    <ProjectReference Include="..\Logging\H-QCDMA.Logging.csproj" />
+    <ProjectReference Include="..\Security\H-QCDMA.Security.csproj" />
+    <ProjectReference Include="..\Configuration\H-QCDMA.Configuration.csproj" />
+    <ProjectReference Include="..\Database\H-QCDMA.Database.csproj" />
+    <ProjectReference Include="..\Protocols\H-QCDMA.Protocols.csproj" />
+    <ProjectReference Include="..\Communication\H-QCDMA.Communication.csproj" />
+    <ProjectReference Include="..\DeviceManager\H-QCDMA.DeviceManager.csproj" />
+  </ItemGroup>
+</Project>

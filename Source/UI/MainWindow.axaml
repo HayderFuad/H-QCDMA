@@ -1,0 +1,281 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HQcdma.UI.MainWindow"
+        Title="H-QCDMA v1.0.0 — Device Management &amp; Diagnostics"
+        Icon="/Assets/hqcdma.ico"
+        Width="1180" Height="740"
+        MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+  <Grid ColumnDefinitions="240,*">
+    <!-- Sidebar -->
+    <Border Grid.Column="0" Background="#1464748B" BorderBrush="#2694A3B8" BorderThickness="0,0,1,0" Padding="14">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="4,6,4,20">
+          <Image Source="/Assets/hqcdma.png" Width="38" Height="38"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding ProductName}" FontSize="18" FontWeight="Bold"/>
+            <TextBlock Text="v1.0.0 • Hayder Fuad" FontSize="11" Opacity="0.7"/>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+          <Button Classes="nav" Content="Toggle Dark / Light" Command="{Binding ToggleThemeCommand}"/>
+          <TextBlock Text="{Binding SystemStatusText}" FontSize="10" Opacity="0.65" TextWrapping="Wrap" Margin="8,0"/>
+        </StackPanel>
+
+        <ScrollViewer>
+          <StackPanel Spacing="4">
+            <Button Classes="nav" Content="Dashboard" Command="{Binding NavigateCommand}" CommandParameter="Dashboard"/>
+            <Button Classes="nav" Content="Devices &amp; Ports" Command="{Binding NavigateCommand}" CommandParameter="Devices"/>
+            <Button Classes="nav" Content="APK Installer" Command="{Binding NavigateCommand}" CommandParameter="Apk"/>
+            <Button Classes="nav" Content="Maintenance" Command="{Binding NavigateCommand}" CommandParameter="Maintenance"/>
+            <Button Classes="nav" Content="Archive Inspector" Command="{Binding NavigateCommand}" CommandParameter="Archive"/>
+            <Button Classes="nav" Content="Diagnostic Logs" Command="{Binding NavigateCommand}" CommandParameter="Logs"/>
+            <Button Classes="nav" Content="Operation History" Command="{Binding NavigateCommand}" CommandParameter="History"/>
+            <Button Classes="nav" Content="Settings" Command="{Binding NavigateCommand}" CommandParameter="Settings"/>
+            <Button Classes="nav" Content="About" Command="{Binding NavigateCommand}" CommandParameter="About"/>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- Main Content -->
+    <DockPanel Grid.Column="1" LastChildFill="True">
+      <!-- Explicit Test Mode Banner -->
+      <Border DockPanel.Dock="Top" IsVisible="{Binding IsTestModeBannerVisible}" Background="#D97706" Padding="14,8">
+        <TextBlock Text="TEST MODE ACTIVE — Simulated device entries are shown for software testing only. No real hardware is modified."
+                   Foreground="White" FontWeight="SemiBold" FontSize="12"/>
+      </Border>
+
+      <!-- Status Bar -->
+      <Border DockPanel.Dock="Bottom" BorderBrush="#2694A3B8" BorderThickness="0,1,0,0" Padding="16,8">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding AdbStatus}" FontSize="11" Opacity="0.7"/>
+          <TextBlock Text="{Binding StatusMessage}" FontSize="12"/>
+        </DockPanel>
+      </Border>
+
+      <ScrollViewer Padding="26">
+        <Grid>
+          <!-- Dashboard -->
+          <StackPanel IsVisible="{Binding IsDashboardPage}" Spacing="18">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="primary" Content="Scan Devices &amp; Ports" Command="{Binding ScanDevicesCommand}"/>
+              <StackPanel>
+                <TextBlock Text="Dashboard" FontSize="26" FontWeight="Bold"/>
+                <TextBlock Text="Independent device management, verified ADB deployment, and maintenance." Opacity="0.7"/>
+              </StackPanel>
+            </DockPanel>
+
+            <UniformGrid Columns="3" Rows="1">
+              <Border Classes="card" Margin="0,0,10,0">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Application Version" FontSize="12" Opacity="0.7"/>
+                  <TextBlock Text="{Binding ProductVersion}" FontSize="22" FontWeight="Bold"/>
+                  <TextBlock Text="{Binding DeveloperName}" FontSize="11" Opacity="0.65"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Margin="5,0,5,0">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Connection Status" FontSize="12" Opacity="0.7"/>
+                  <TextBlock Text="{Binding ConnectionSummary}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding SelectedModelText}" FontSize="12" Opacity="0.75"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Margin="10,0,0,0">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Device Identifier" FontSize="12" Opacity="0.7"/>
+                  <TextBlock Text="{Binding SelectedIdText}" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding SystemStatusText}" FontSize="11" Opacity="0.7"/>
+                </StackPanel>
+              </Border>
+            </UniformGrid>
+
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Supported Verified Operations" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="• Real ADB device enumeration &amp; state tracking (device / unauthorized / offline)" FontSize="13"/>
+                <TextBlock Text="• Authorized read-only device property inspection (getprop)" FontSize="13"/>
+                <TextBlock Text="• Validated APK installation with timeout &amp; clear error reporting" FontSize="13"/>
+                <TextBlock Text="• Serial / COM port enumeration (System.IO.Ports)" FontSize="13"/>
+                <TextBlock Text="• Downloads directory SHA-256 verification &amp; confirmed cleanup" FontSize="13"/>
+                <TextBlock Text="• Safe ZIP archive inspection (Zip-Slip &amp; bomb guard)" FontSize="13"/>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Last Operation" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding LastOperationText}" FontSize="13" TextWrapping="Wrap" Opacity="0.85"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Devices & Ports -->
+          <StackPanel IsVisible="{Binding IsDevicesPage}" Spacing="16">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                <Button Content="Refresh Device Info" Command="{Binding RefreshInfoCommand}"/>
+                <Button Classes="primary" Content="Scan Now" Command="{Binding ScanDevicesCommand}"/>
+              </StackPanel>
+              <TextBlock Text="Devices &amp; Ports" FontSize="26" FontWeight="Bold"/>
+            </DockPanel>
+            <Border Classes="card">
+              <ListBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" MinHeight="280">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Padding="8,6">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14"/>
+                        <TextBlock Text="{Binding Id}" FontSize="12" Opacity="0.8"/>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                          <TextBlock Text="{Binding Transport}" FontSize="11" Opacity="0.65"/>
+                          <TextBlock Text="{Binding State}" FontSize="11" Foreground="#38BDF8"/>
+                          <TextBlock Text="{Binding AndroidVersion}" FontSize="11" Opacity="0.7"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+          </StackPanel>
+
+          <!-- APK Installer -->
+          <StackPanel IsVisible="{Binding IsApkPage}" Spacing="16">
+            <TextBlock Text="APK Installer" FontSize="26" FontWeight="Bold"/>
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="Target Device" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding ConnectionSummary}" Opacity="0.8"/>
+                <TextBlock Text="APK File Path (.apk)" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                <TextBox Text="{Binding ApkPath}" Watermark="e.g. C:\Packages\app.apk"/>
+                <Button Classes="primary" Content="Install APK" Command="{Binding InstallApkCommand}" HorizontalAlignment="Left"/>
+                <TextBlock Text="{Binding ApkResult}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Maintenance -->
+          <StackPanel IsVisible="{Binding IsMaintenancePage}" Spacing="16">
+            <TextBlock Text="Downloads Maintenance" FontSize="26" FontWeight="Bold"/>
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="Directory to verify (SHA-256) and inspect" FontWeight="SemiBold"/>
+                <TextBox Text="{Binding MaintenanceDir}"/>
+                <CheckBox IsChecked="{Binding MaintenanceConfirmedCleanup}"
+                          Content="I confirm permanent deletion of empty (0-byte) and .tmp/.partial stale files"/>
+                <Button Classes="primary" Content="Run Maintenance" Command="{Binding RunMaintenanceCommand}" HorizontalAlignment="Left"/>
+                <TextBlock Text="{Binding MaintenanceResult}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Archive Inspector -->
+          <StackPanel IsVisible="{Binding IsArchivePage}" Spacing="16">
+            <TextBlock Text="Archive Inspector (Safe ZIP)" FontSize="26" FontWeight="Bold"/>
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBox Text="{Binding ArchivePath}" Watermark="Path to .zip archive"/>
+                <Button Classes="primary" Content="Inspect Archive" Command="{Binding InspectArchiveCommand}" HorizontalAlignment="Left"/>
+                <TextBlock Text="{Binding ArchiveResult}"/>
+                <ListBox ItemsSource="{Binding ArchiveEntries}" MaxHeight="320">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="{Binding FullName}" FontSize="12"/>
+                        <TextBlock Text="{Binding UncompressedBytes}" FontSize="11" Opacity="0.7"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Logs -->
+          <StackPanel IsVisible="{Binding IsLogsPage}" Spacing="16">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Clear Logs" Command="{Binding ClearLogsCommand}"/>
+              <TextBlock Text="Diagnostic Logs" FontSize="26" FontWeight="Bold"/>
+            </DockPanel>
+            <Border Classes="card">
+              <ListBox ItemsSource="{Binding Logs}" MinHeight="420">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Text="{Binding Level}" FontWeight="Bold" FontSize="11" Width="62"/>
+                      <TextBlock Text="{Binding Category}" FontSize="11" Width="110" Opacity="0.75"/>
+                      <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+          </StackPanel>
+
+          <!-- History -->
+          <StackPanel IsVisible="{Binding IsHistoryPage}" Spacing="16">
+            <TextBlock Text="Operation History" FontSize="26" FontWeight="Bold"/>
+            <Border Classes="card">
+              <ListBox ItemsSource="{Binding History}" MinHeight="420">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="2" Margin="0,3">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding OperationType}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Target}" Opacity="0.7"/>
+                        <TextBlock Text="{Binding DurationMs, StringFormat='{}{0}ms'}" FontSize="11" Opacity="0.65"/>
+                      </StackPanel>
+                      <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.85" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+          </StackPanel>
+
+          <!-- Settings -->
+          <StackPanel IsVisible="{Binding IsSettingsPage}" Spacing="16">
+            <TextBlock Text="Settings" FontSize="26" FontWeight="Bold"/>
+            <Border Classes="card">
+              <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Left">
+                <CheckBox IsChecked="{Binding IsDarkTheme}" Content="Dark Mode"/>
+                <CheckBox IsChecked="{Binding ExplicitTestMode}" Content="Enable Explicit Test Mode (shows clearly labeled simulated device)"/>
+                <TextBlock Text="Custom ADB Executable Path (optional)"/>
+                <TextBox Text="{Binding CustomAdbPath}" Watermark="Leave blank to auto-detect on PATH"/>
+                <TextBlock Text="Command Timeout (seconds, 5–300)"/>
+                <NumericUpDown Value="{Binding CommandTimeoutSeconds}" Minimum="5" Maximum="300"/>
+                <TextBlock Text="APK Install Timeout (seconds, 15–600)"/>
+                <NumericUpDown Value="{Binding ApkTimeoutSeconds}" Minimum="15" Maximum="600"/>
+                <Button Classes="primary" Content="Save Settings" Command="{Binding SaveSettingsCommand}" HorizontalAlignment="Left"/>
+                <TextBlock Text="{Binding SettingsStatus}" Foreground="#38BDF8"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- About -->
+          <StackPanel IsVisible="{Binding IsAboutPage}" Spacing="16">
+            <TextBlock Text="About H-QCDMA" FontSize="26" FontWeight="Bold"/>
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Image Source="/Assets/hqcdma.png" Width="72" Height="72"/>
+                  <StackPanel VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Text="{Binding ProductName}" FontSize="24" FontWeight="Bold"/>
+                    <TextBlock Text="{Binding ProductVersion, StringFormat='Version {0}'}" FontSize="14"/>
+                    <TextBlock Text="{Binding DeveloperName, StringFormat='Developer: {0}'}" FontSize="14"/>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock Text="{Binding ProductDescription}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding DataDirectory, StringFormat='Data Directory: {0}'}" FontSize="12" Opacity="0.7"/>
+                <TextBlock Text="{Binding ProductCopyright}" FontSize="12" Opacity="0.65"/>
+                <TextBlock Text="Security Policy: Least privilege (asInvoker), zero Defender exclusions, no proprietary code/assets, and no unauthorized device modifications." FontSize="12" TextWrapping="Wrap" Opacity="0.8"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
+</Window>

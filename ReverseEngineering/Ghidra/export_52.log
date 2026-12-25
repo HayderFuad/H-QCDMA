@@ -1,0 +1,46 @@
+2026-12-25 23:02:28 INFO  (LoggingInitialization) Using log config file: jar:file:/home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-12-25 23:02:28 INFO  (LoggingInitialization) Using log file: /home/antigravity/H-QCDMA/ReverseEngineering/Ghidra/export_52.log  
+2026-12-25 23:02:28 DEBUG (GhidraObjectInputFilter) Including serial input filter: FileSystem/data/client.rmi.serial.filter  
+2026-12-25 23:02:28 INFO  (Preferences) Loading user preferences: /home/antigravity/.config/ghidra/ghidra_12.2_PUBLIC/preferences  
+2026-12-25 23:02:28 INFO  (ClassSearcher) Searching for classes...  
+2026-12-25 23:02:30 INFO  (ClassSearcher) Class search complete (2290 ms)  
+2026-12-25 23:02:31 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-12-25 23:02:31 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-12-25 23:02:31 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-12-25 23:02:31 INFO  (UnixSystemTrustKeyStoreUtil) Loaded 121 trusted CA certificate(s) from /etc/ssl/certs/ca-certificates.crt  
+2026-12-25 23:02:31 INFO  (DefaultTrustManagerFactory) Loaded 121 trusted CA certificates from the OS trust store.  
+2026-12-25 23:02:31 INFO  (DefaultTrustManagerFactory) Loaded 121 trusted CA certificates from the Java default trust store.  
+2026-12-25 23:02:32 INFO  (AnalyzeHeadless) Headless startup complete (4483 ms)  
+2026-12-25 23:02:32 INFO  (ClassSearcher) Class searcher loaded 60 extension points (19 false positives)  
+2026-12-25 23:02:32 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/Swift/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /home/antigravity/H-QCDMA/ReverseEngineering/Ghidra
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts  
+2026-12-25 23:02:32 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-12-25 23:02:32 INFO  (HeadlessAnalyzer) Opening existing project: /home/antigravity/H-QCDMA/ReverseEngineering/Ghidra/project/HQCDMA_Analysis  
+2026-12-25 23:02:32 INFO  (HeadlessProject) Opening project: /home/antigravity/H-QCDMA/ReverseEngineering/Ghidra/project/HQCDMA_Analysis  
+2026-12-25 23:02:34 DEBUG (SleighLanguage) Took 761ms (292ms inside lock) to initialize language /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/x86/data/languages/x86-64.slaspec -> /home/antigravity/.local/opt/ghidra_12.2_PUBLIC/Ghidra/Processors/x86/data/languages/x86-64.sla  
+2026-12-25 23:02:35 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /entry_52.bin  
+2026-12-25 23:02:36 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnalysisEvidence.java '/home/antigravity/H-QCDMA/ReverseEngineering/Evidence/ghidra_QMaintenance.json'   
+2026-12-25 23:02:36 INFO  (HeadlessAnalyzer) SCRIPT: /home/antigravity/H-QCDMA/ReverseEngineering/Ghidra/ExportAnalysisEvidence.java  
+2026-12-25 23:02:39 INFO  (GhidraScript) ExportAnalysisEvidence.java> Exported analysis to /home/antigravity/H-QCDMA/ReverseEngineering/Evidence/ghidra_QMaintenance.json  

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>HQcdma.Communication</RootNamespace>
+    <AssemblyName>H-QCDMA.Communication</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\H-QCDMA.Core.csproj" />
+    <ProjectReference Include="..\Protocols\H-QCDMA.Protocols.csproj" />
+    <ProjectReference Include="..\Security\H-QCDMA.Security.csproj" />
+    <ProjectReference Include="..\Logging\H-QCDMA.Logging.csproj" />
+  </ItemGroup>
+</Project>

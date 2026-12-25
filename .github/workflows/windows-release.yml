@@ -1,0 +1,50 @@
+name: H-QCDMA Windows x64 Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master, main ]
+
+jobs:
+  build-test-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore & Build
+        run: dotnet build H-QCDMA.sln -c Release --nologo
+
+      - name: Run All Test Suites
+        run: dotnet test H-QCDMA.sln -c Release --no-build --nologo
+
+      - name: Publish Windows x64 Self-Contained
+        run: dotnet publish Source/UI/H-QCDMA.UI.csproj -c Release -r win-x64 --self-contained true -o Build/Release/win-x64 --nologo
+
+      - name: Verify Self-Test Startup
+        run: .\Build\Release\win-x64\H-QCDMA.exe --self-test
+
+      - name: Build Inno Setup Installer (H-QCDMA-Setup.exe)
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" Installer\H-QCDMA.iss
+
+      - name: Smoke Test Silent Install & Uninstall on Clean Windows Runner
+        run: |
+          $dir = "$env:RUNNER_TEMP\hqcdma-clean"
+          .\Installer\H-QCDMA-Setup.exe /VERYSILENT /NORESTART /DIR="$dir"
+          Test-Path "$dir\H-QCDMA.exe"
+          & "$dir\H-QCDMA.exe" --self-test
+          & "$dir\unins000.exe" /VERYSILENT /NORESTART
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: H-QCDMA-v1.0.0-win-x64
+          path: |
+            Build/Release/win-x64/
+            Installer/H-QCDMA-Setup.exe

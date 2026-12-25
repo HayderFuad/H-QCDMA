@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <Company>Hayder Fuad</Company>
+    <Authors>Hayder Fuad</Authors>
+    <Product>H-QCDMA</Product>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Copyright>Copyright © 2026 Hayder Fuad</Copyright>
+    <Description>Independent device management, diagnostics, and maintenance suite.</Description>
+  </PropertyGroup>
+</Project>
