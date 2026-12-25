@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
 
 jobs:
   build-test-package:
@@ -16,32 +18,70 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Restore & Build
+      - name: Restore & Build (Release)
         run: dotnet build H-QCDMA.sln -c Release --nologo
 
-      - name: Run All Test Suites
-        run: dotnet test H-QCDMA.sln -c Release --no-build --nologo
+      - name: Run All Test Suites (Unit, Integration, Functional, Security, Performance)
+        run: dotnet test H-QCDMA.sln -c Release --no-build --nologo --verbosity normal
 
-      - name: Publish Windows x64 Self-Contained
+      - name: NuGet Dependency Vulnerability Audit
+        shell: pwsh
+        run: |
+          $out = dotnet list H-QCDMA.sln package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Host $out
+          if ($out -match "has the following vulnerable packages") {
+            throw "Vulnerable NuGet package detected!"
+          }
+
+      - name: Publish Windows x64 Self-Contained (H-QCDMA.exe)
         run: dotnet publish Source/UI/H-QCDMA.UI.csproj -c Release -r win-x64 --self-contained true -o Build/Release/win-x64 --nologo
 
-      - name: Verify Self-Test Startup
-        run: .\Build\Release\win-x64\H-QCDMA.exe --self-test
+      - name: Verify Portable H-QCDMA.exe Self-Test & SHA-256
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "Build\Release\win-x64\H-QCDMA.exe"
+          if (!(Test-Path $exe)) { throw "H-QCDMA.exe not found!" }
+          $proc = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) { throw "H-QCDMA.exe --self-test exited with code $($proc.ExitCode)" }
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
 
       - name: Build Inno Setup Installer (H-QCDMA-Setup.exe)
+        shell: pwsh
         run: |
-          choco install innosetup -y --no-progress
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" Installer\H-QCDMA.iss
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (!(Test-Path $iscc)) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source } else { throw "ISCC.exe not found after install." }
+          }
+          & $iscc "Installer\H-QCDMA.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $setup = Join-Path $PWD "Installer\H-QCDMA-Setup.exe"
+          if (!(Test-Path $setup)) { throw "H-QCDMA-Setup.exe was not generated!" }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
 
-      - name: Smoke Test Silent Install & Uninstall on Clean Windows Runner
+      - name: Smoke Test Clean Silent Install, Startup & Uninstall
+        shell: pwsh
         run: |
-          $dir = "$env:RUNNER_TEMP\hqcdma-clean"
-          .\Installer\H-QCDMA-Setup.exe /VERYSILENT /NORESTART /DIR="$dir"
-          Test-Path "$dir\H-QCDMA.exe"
-          & "$dir\H-QCDMA.exe" --self-test
-          & "$dir\unins000.exe" /VERYSILENT /NORESTART
+          $dir = Join-Path $env:RUNNER_TEMP "hqcdma-clean"
+          $setup = Join-Path $PWD "Installer\H-QCDMA-Setup.exe"
+          $inst = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES","/DIR=`"$dir`"" -Wait -PassThru
+          if ($inst.ExitCode -ne 0) { throw "Installer exited with code $($inst.ExitCode)" }
+          $installedExe = Join-Path $dir "H-QCDMA.exe"
+          if (!(Test-Path $installedExe)) { throw "Installed H-QCDMA.exe missing at $installedExe" }
+          $run = Start-Process -FilePath $installedExe -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          if ($run.ExitCode -ne 0) { throw "Installed H-QCDMA.exe --self-test exited with code $($run.ExitCode)" }
+          $unins = Join-Path $dir "unins000.exe"
+          if (!(Test-Path $unins)) { throw "Uninstaller missing at $unins" }
+          $un = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($un.ExitCode -ne 0) { throw "Uninstaller exited with code $($un.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $installedExe) { throw "H-QCDMA.exe still exists after uninstall!" }
+          Write-Host "Clean install, self-test startup, and clean uninstall PASSED."
 
-      - name: Upload Artifacts
+      - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: H-QCDMA-v1.0.0-win-x64
