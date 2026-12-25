@@ -1,0 +1,1243 @@
+[
+  {
+    "index": 0,
+    "file": "entry_00.bin",
+    "size": 9903104,
+    "sha256": "a1dbc0939b3afab947d90d78d651e92835d3d9fc4fa0cc36830bb13ce8261f71",
+    "sha256_ok": true,
+    "ver": "1.0.0.0",
+    "file_type": "PE32+ executable (console) x86-64, for MS Windows, 9 sections",
+    "sections": [
+      [
+        ".text",
+        4054280,
+        0
+      ],
+      [
+        ".rdata",
+        2380110,
+        0
+      ],
+      [
+        ".data",
+        471944,
+        0
+      ],
+      [
+        ".pdata",
+        227844,
+        0
+      ],
+      [
+        ".vmp0",
+        3635598,
+        0
+      ],
+      [
+        ".vmp1",
+        3256,
+        3584
+      ],
+      [
+        ".vmp2",
+        9896420,
+        9896448
+      ],
+      [
+        ".rsrc",
+        1378,
+        1536
+      ],
+      [
+        ".reloc",
+        204,
+        512
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [
+      "vmp"
+    ],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 1,
+    "file": "entry_01.bin",
+    "size": 67646,
+    "sha256": "123e71d2437c5f344ac7f39b82925eb4cfbb4e8c9d4d5031a12354c59962b3cd",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "MS Windows icon resource - 1 icon, -128x-128, 32 bits/pixel"
+  },
+  {
+    "index": 2,
+    "file": "entry_02.bin",
+    "size": 58051072,
+    "sha256": "4c506a5b0071d4dacd4045fe9aa5766b4809d773bdc1db74c4c5028a0445e47f",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (GUI) x86-64, for MS Windows, 9 sections",
+    "sections": [
+      [
+        ".text",
+        24078728,
+        0
+      ],
+      [
+        ".rdata",
+        64280972,
+        0
+      ],
+      [
+        ".data",
+        12235520,
+        0
+      ],
+      [
+        ".pdata",
+        1330680,
+        0
+      ],
+      [
+        ".ELF0",
+        7015354,
+        0
+      ],
+      [
+        ".ELF1",
+        696,
+        1024
+      ],
+      [
+        ".ELF2",
+        57977776,
+        57977856
+      ],
+      [
+        ".rsrc",
+        70570,
+        70656
+      ],
+      [
+        ".reloc",
+        192,
+        512
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 3,
+    "file": "entry_03.bin",
+    "size": 7715328,
+    "sha256": "452eda8435149e7c3226ac4e3b14e31a630c6206ab28a18f36b6cf652a05291a",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (GUI) x86-64, for MS Windows, 9 sections",
+    "sections": [
+      [
+        ".text",
+        80800,
+        0
+      ],
+      [
+        ".rdata",
+        60700,
+        0
+      ],
+      [
+        ".data",
+        7160,
+        0
+      ],
+      [
+        ".pdata",
+        5628,
+        0
+      ],
+      [
+        ".fptable",
+        256,
+        0
+      ],
+      [
+        ".vmp0",
+        4285668,
+        0
+      ],
+      [
+        ".vmp1",
+        80,
+        512
+      ],
+      [
+        ".vmp2",
+        7713068,
+        7713280
+      ],
+      [
+        ".reloc",
+        172,
+        512
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [
+      "vmp"
+    ],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 4,
+    "file": "entry_04.bin",
+    "size": 468992,
+    "sha256": "344f076bb1211cb02eca9e5ed2c0ce59bcf74ccbc749ec611538fa14ecb9aad2",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (console) x86-64, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        318474,
+        318976
+      ],
+      [
+        ".rdata",
+        115438,
+        115712
+      ],
+      [
+        ".data",
+        11448,
+        2048
+      ],
+      [
+        ".pdata",
+        24876,
+        25088
+      ],
+      [
+        ".rsrc",
+        1760,
+        2048
+      ],
+      [
+        ".reloc",
+        3590,
+        4096
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 5,
+    "file": "entry_05.bin",
+    "size": 284160,
+    "sha256": "a3fc74468477ba54517157efa5021eaa6ff72f8f5c31e53d89f07d59071c0ae7",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32 executable (DLL) (GUI) Intel 80386, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        241893,
+        242176
+      ],
+      [
+        ".rdata",
+        23298,
+        23552
+      ],
+      [
+        ".data",
+        19240,
+        512
+      ],
+      [
+        ".sxdata",
+        4,
+        512
+      ],
+      [
+        ".rsrc",
+        5792,
+        6144
+      ],
+      [
+        ".reloc",
+        9876,
+        10240
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 6,
+    "file": "entry_06.bin",
+    "size": 161792,
+    "sha256": "d88fe8b26519d30dbc1c754f5efa387b1f6f4f8035b197932c1442de77de0537",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32 executable (DLL) (GUI) Intel 80386, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        130677,
+        131072
+      ],
+      [
+        ".rdata",
+        15315,
+        15360
+      ],
+      [
+        ".data",
+        19144,
+        512
+      ],
+      [
+        ".sxdata",
+        4,
+        512
+      ],
+      [
+        ".rsrc",
+        5816,
+        6144
+      ],
+      [
+        ".reloc",
+        6730,
+        7168
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 7,
+    "file": "entry_07.bin",
+    "size": 74975,
+    "sha256": "a26f80ffdf32b5d6e5d09b5e8f48051965b1094c60d339cde8ca034c565d3bcb",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "JPEG image data, JFIF standard 1.01, resolution (DPI), density 96x96, segment length 16, Exif Standa"
+  },
+  {
+    "index": 8,
+    "file": "entry_08.bin",
+    "size": 31374,
+    "sha256": "f84bfdc6f38a8750fd7a36063347386cd6412788b7b71cf4718750c5bd13fe6a",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "JPEG image data, JFIF standard 1.01, resolution (DPI), density 96x96, segment length 16, Exif Standa"
+  },
+  {
+    "index": 9,
+    "file": "entry_09.bin",
+    "size": 69015,
+    "sha256": "d0f99e998602a9ff0bf9b677b76631869446507ea098fc3fced7dacb9705161b",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 1007 x 702, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 10,
+    "file": "entry_10.bin",
+    "size": 107928,
+    "sha256": "3a83ff7ff05c6488120fd90f8f3e7ae90236f59815aa16a171ebceef8c98a63a",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 720 x 573, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 11,
+    "file": "entry_11.bin",
+    "size": 73797,
+    "sha256": "c30420c4cb6c9b50201ff97945f138b1840bb138a6ad497b73e8c3c6a8ddec8f",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 722 x 518, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 12,
+    "file": "entry_12.bin",
+    "size": 86934,
+    "sha256": "21aab05d89dc15fdb9b61ddca0e796b74da351957cd5b963cb9dcfd5359a0476",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 498 x 628, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 13,
+    "file": "entry_13.bin",
+    "size": 30469,
+    "sha256": "de8f93ba472d8708a456a1da833ad0a028789d2c6c73420e17f1659ab092e5c3",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "JPEG image data, JFIF standard 1.01, resolution (DPI), density 96x96, segment length 16, Exif Standa"
+  },
+  {
+    "index": 14,
+    "file": "entry_14.bin",
+    "size": 109379,
+    "sha256": "5af7881ee69a2cda9cdcfb3be9c6425715cce55a29666e25ead70a345bb1a463",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "JPEG image data, JFIF standard 1.01, aspect ratio, density 1x1, segment length 16, baseline, precisi"
+  },
+  {
+    "index": 15,
+    "file": "entry_15.bin",
+    "size": 12032,
+    "sha256": "357f406a95b44c3109e0eb810bbfe4b8edbabacc15f5e1e34fbcb7cc98ff902e",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 396 x 89, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 16,
+    "file": "entry_16.bin",
+    "size": 97966,
+    "sha256": "d6505b804a09410fdcacb2a79b81c4769beec5938daf885d430501ebea64c9d5",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v2.0 to extract, compression method=deflate",
+    "zip_entries": [
+      ".gitattributes",
+      ".github/",
+      ".github/FUNDING.yml",
+      ".github/ISSUE_TEMPLATE/",
+      ".github/ISSUE_TEMPLATE/fingerprint-submission.md",
+      ".github/ISSUE_TEMPLATE/issue-submission.md",
+      "LICENSE",
+      "META-INF/",
+      "META-INF/com/",
+      "META-INF/com/google/",
+      "META-INF/com/google/android/",
+      "META-INF/com/google/android/update-binary",
+      "META-INF/com/google/android/updater-script",
+      "README.md",
+      "common/",
+      "common/bootlog.sh",
+      "common/prints.sh",
+      "common/propsconf_conf",
+      "common/propsconf_late",
+      "common/util_functions.sh"
+    ],
+    "zip_count": 29
+  },
+  {
+    "index": 17,
+    "file": "entry_17.bin",
+    "size": 14329,
+    "sha256": "6d9c42e4c6e102b85b442849e482bc28f46e9bf2e46a647c8232a86f0cb27646",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v2.0 to extract, compression method=deflate",
+    "zip_entries": [
+      ".gitattributes",
+      "customize.sh",
+      "module.prop",
+      "system.prop",
+      "META-INF/",
+      "META-INF/com/",
+      "META-INF/com/google/",
+      "META-INF/com/google/android/",
+      "META-INF/com/google/android/update-binary",
+      "META-INF/com/google/android/updater-script",
+      "system/",
+      "system/product/",
+      "system/product/overlay/",
+      "system/product/overlay/treble-overlay-mtk-carrier.apk",
+      "system/product/overlay/treble-overlay-volte-framework.apk"
+    ],
+    "zip_count": 15
+  },
+  {
+    "index": 18,
+    "file": "entry_18.bin",
+    "size": 115621,
+    "sha256": "f13cb01397eaecd1500c49f032491a8c25f57e1897665af35a90b7f5fe3d7f61",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v2.0 to extract, compression method=deflate",
+    "zip_entries": [
+      "system.prop",
+      ".github/",
+      ".github/FUNDING.yml",
+      "mbn/",
+      "mbn/vendor/",
+      "mbn/vendor/firmware_mnt/",
+      "mbn/vendor/firmware_mnt/image/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/DCM/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/DCM/Commercial/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/DCM/Commercial/mcfg_sw.mbn",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/DCM/pixel_Commercial/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/DCM/pixel_Commercial/mcfg_sw.mbn",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/KDDI/",
+      "mbn/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_sw/generic/APAC/KDDI/Commercial/"
+    ],
+    "zip_count": 48
+  },
+  {
+    "index": 19,
+    "file": "entry_19.bin",
+    "size": 1825,
+    "sha256": "21aa8c7c4af93027195401e31223559e3fdbd627b1d3b90bc98a4b22ae553837",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v2.0 to extract, compression method=deflate",
+    "zip_entries": [
+      "module.prop",
+      "service.sh",
+      "META-INF/",
+      "META-INF/com/",
+      "META-INF/com/google/",
+      "META-INF/com/google/android/",
+      "META-INF/com/google/android/updater-script"
+    ],
+    "zip_count": 7
+  },
+  {
+    "index": 20,
+    "file": "entry_20.bin",
+    "size": 7927,
+    "sha256": "d9b2605f0dffa7a0d85daecb637be1762f3afe8fc2aaa52c61051e06cd462930",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v2.0 to extract, compression method=store",
+    "zip_entries": [
+      "META-INF/",
+      "META-INF/com/",
+      "META-INF/com/google/",
+      "META-INF/com/google/android/",
+      "META-INF/com/google/android/update-binary",
+      "META-INF/com/google/android/updater-script",
+      "README.md",
+      "customize.sh",
+      "module.prop",
+      "post-fs-data.sh",
+      "service.sh",
+      "system/",
+      "system.prop",
+      "system/vendor/",
+      "system/vendor/rfs/",
+      "system/vendor/rfs/msm/",
+      "system/vendor/rfs/msm/mpss/",
+      "system/vendor/rfs/msm/mpss/readonly/",
+      "system/vendor/rfs/msm/mpss/readonly/vendor/",
+      "system/vendor/rfs/msm/mpss/readonly/vendor/mbn/"
+    ],
+    "zip_count": 22
+  },
+  {
+    "index": 21,
+    "file": "entry_21.bin",
+    "size": 2107,
+    "sha256": "d51d270a8195ccce5c0fe96ad0192c81423b6c7c230ec13598f5cf9474042db4",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v1.0 to extract, compression method=store",
+    "zip_entries": [
+      "META-INF/",
+      "META-INF/com/",
+      "META-INF/com/google/",
+      "META-INF/com/google/android/",
+      "META-INF/com/google/android/updater-script",
+      "META-INF/com/google/android/update-binary",
+      "module.prop",
+      "system.prop"
+    ],
+    "zip_count": 8
+  },
+  {
+    "index": 22,
+    "file": "entry_22.bin",
+    "size": 19564,
+    "sha256": "d95d4597dee2db31aec077b028e3c74fa736be038db1cd6e05759de61c6247a9",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "Zip archive data, at least v2.0 to extract, compression method=deflate",
+    "zip_entries": [
+      "CHANGELOG.md",
+      "LICENSE",
+      "META-INF/",
+      "META-INF/com/",
+      "META-INF/com/google/",
+      "META-INF/com/google/android/",
+      "META-INF/com/google/android/update-binary",
+      "META-INF/com/google/android/updater-script",
+      "README.md",
+      "common/",
+      "common/system.prop",
+      "install.sh",
+      "module.prop",
+      "update.json",
+      "webroot/",
+      "webroot/index.html"
+    ],
+    "zip_count": 16
+  },
+  {
+    "index": 23,
+    "file": "entry_23.bin",
+    "size": 45478,
+    "sha256": "b7fa08109d0b122aac11b52a4207e74de90da263598854d70c48147b48a799d9",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 217 x 72, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 24,
+    "file": "entry_24.bin",
+    "size": 31965,
+    "sha256": "d29a7078e6e4e00eed271d3b79d14b0ee930a0d9451212b269c4481d63e90427",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "JPEG image data, JFIF standard 1.01, resolution (DPI), density 96x96, segment length 16, Exif Standa"
+  },
+  {
+    "index": 25,
+    "file": "entry_25.bin",
+    "size": 4452,
+    "sha256": "cd24e0a90e5e15abdd38834675078745b1ad4fda9b8145441a6ccc95f929333b",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 56 x 32, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 26,
+    "file": "entry_26.bin",
+    "size": 108653,
+    "sha256": "83a6f974fc982f64994fc050f1ac7dee74c804174a70caaa48213cc08fa68d04",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 653 x 604, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 27,
+    "file": "entry_27.bin",
+    "size": 4231,
+    "sha256": "7096c5fd7b3c16e439b56c622cad6507c25475d9194f89336c23a12043204f79",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 56 x 32, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 28,
+    "file": "entry_28.bin",
+    "size": 3945,
+    "sha256": "dbd6d8b0ecd2cd034f06d8717ec61cff39c7ccad6bb0b5690e1a5e9556dad6f3",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 56 x 32, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 29,
+    "file": "entry_29.bin",
+    "size": 22299,
+    "sha256": "ed3be78715fe85342d7c834c1fc61a29c8813a6c06edb686658b5c387238ce68",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PNG image data, 512 x 512, 8-bit/color RGBA, non-interlaced"
+  },
+  {
+    "index": 30,
+    "file": "entry_30.bin",
+    "size": 7157,
+    "sha256": "3a4b09bc519aa757c37f412f786bab500e234e830c1a9249d264d1f73634eb9b",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "data"
+  },
+  {
+    "index": 31,
+    "file": "entry_31.bin",
+    "size": 23509805,
+    "sha256": "1288c77befc121585a0086ef2b9662d290557cad34f718489cd79dcf8938ea7b",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "data"
+  },
+  {
+    "index": 32,
+    "file": "entry_32.bin",
+    "size": 72292,
+    "sha256": "02abc9b8c5e53728864e4121c7c9fa0536e634a995f08525497c4fc62261f7e8",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 33,
+    "file": "entry_33.bin",
+    "size": 78724,
+    "sha256": "0040e641e43b595893ca47aa88905c4b0a12f04f944654ad0db805515a5fe385",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 34,
+    "file": "entry_34.bin",
+    "size": 77436,
+    "sha256": "c2a29ed1352db655a0c7c60e2497cbde43f44438b9b25d21b59c1e32ad268b58",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 35,
+    "file": "entry_35.bin",
+    "size": 83080,
+    "sha256": "6c6d9f95be85af58d8ad78e2857fd8f62c71e91aa115c218ae7309a1778699e2",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 36,
+    "file": "entry_36.bin",
+    "size": 40896,
+    "sha256": "68dd48681e164dbd6321821fecc05df759d1a73b61df06704fb4b70ce98f4754",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 37,
+    "file": "entry_37.bin",
+    "size": 55204,
+    "sha256": "783b04a2e54e5e5edeb5a2c3add606ac1bdc5e3aec0f0e961091193b9c17bc0d",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 38,
+    "file": "entry_38.bin",
+    "size": 47172,
+    "sha256": "e4c8b024ddbaf7cbc63e805f75940e175b39e2ddb7618d4bca6b013bb5c0a449",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 39,
+    "file": "entry_39.bin",
+    "size": 89392,
+    "sha256": "3479f1ada32b5c81a1a8970da466e3dfba96d01ab2c2f930f93f922322df9a30",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 40,
+    "file": "entry_40.bin",
+    "size": 64844,
+    "sha256": "6bc6880c13973de74d3f01ddad6ad6f48d1a0278fb793ada5b10e75ba1e53b14",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 41,
+    "file": "entry_41.bin",
+    "size": 64476,
+    "sha256": "640e01c6196d0fade10969a1a57f5e68c4d6bf1fa659352b3c5304c39ba0720e",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 42,
+    "file": "entry_42.bin",
+    "size": 60820,
+    "sha256": "d56bbc37cff14b0b76ea2870c2ca10042ae0a2afb20e2cf72d5090c47f5accaf",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 43,
+    "file": "entry_43.bin",
+    "size": 64476,
+    "sha256": "640e01c6196d0fade10969a1a57f5e68c4d6bf1fa659352b3c5304c39ba0720e",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 44,
+    "file": "entry_44.bin",
+    "size": 83340,
+    "sha256": "34ff37e2fab125016e86eb0318dee6f19c045958b22d4c2bdbe60ef3119e0f81",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 45,
+    "file": "entry_45.bin",
+    "size": 44028,
+    "sha256": "a2a1cdf83d009e314291fce2e45469972b903f64c0ccb38ce052a93c3a980a4f",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 46,
+    "file": "entry_46.bin",
+    "size": 67312,
+    "sha256": "0325bad0cac22f043c01efc2c2552504bae2c500437cffd2007e537347148c61",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 47,
+    "file": "entry_47.bin",
+    "size": 59992,
+    "sha256": "8ed744d7c6a9fe324e5627a414c18664423b5d012cc1b80802563f28972fb35e",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "ELF 32-bit LSB executable, no machine, version 1 (SYSV), statically linked, no section header"
+  },
+  {
+    "index": 48,
+    "file": "entry_48.bin",
+    "size": 156,
+    "sha256": "5d2fe05d5cc501650c96bcd4f3d17559ab7ddfdea117ef502a7e203ab91db051",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "XML 1.0 document, Unicode text, UTF-8 (with BOM) text, with CRLF line terminators"
+  },
+  {
+    "index": 49,
+    "file": "entry_49.bin",
+    "size": 147089,
+    "sha256": "78842256bafd0ff52cf26670d0756a9ea749c7e0c5b2945748f835a453fa046f",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "data"
+  },
+  {
+    "index": 50,
+    "file": "entry_50.bin",
+    "size": 699443,
+    "sha256": "f56972e437e7a7d5564cd2b003a9e9d387b9a470572c7215df4ee8093b5f2b00",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "data"
+  },
+  {
+    "index": 51,
+    "file": "entry_51.bin",
+    "size": 330752,
+    "sha256": "68fcc9577909ed134bbddf8dbc190dd6693d925136acdef83e22ddf381db6340",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (console) x86-64, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        226556,
+        226816
+      ],
+      [
+        ".rdata",
+        82594,
+        82944
+      ],
+      [
+        ".data",
+        10120,
+        5632
+      ],
+      [
+        ".pdata",
+        11256,
+        11264
+      ],
+      [
+        ".fptable",
+        256,
+        512
+      ],
+      [
+        ".reloc",
+        2560,
+        2560
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 52,
+    "file": "entry_52.bin",
+    "size": 223744,
+    "sha256": "0ace018bdcc473c03d56a720f082450b53178abea5a337ce0cb5c2a85db41a6e",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (console) x86-64, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        121264,
+        121344
+      ],
+      [
+        ".rdata",
+        87438,
+        87552
+      ],
+      [
+        ".data",
+        7352,
+        3584
+      ],
+      [
+        ".pdata",
+        6852,
+        7168
+      ],
+      [
+        ".fptable",
+        256,
+        512
+      ],
+      [
+        ".reloc",
+        2424,
+        2560
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 53,
+    "file": "entry_53.bin",
+    "size": 1679360,
+    "sha256": "34ad9bb80fe8bf28171e671228eb5b64a55caa388c31cb8c0df77c0136735891",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (DLL) (GUI) x86-64, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        1169356,
+        1169408
+      ],
+      [
+        ".rdata",
+        323385,
+        323584
+      ],
+      [
+        ".data",
+        35064,
+        1536
+      ],
+      [
+        ".pdata",
+        73608,
+        73728
+      ],
+      [
+        ".rsrc",
+        97168,
+        97280
+      ],
+      [
+        ".reloc",
+        12512,
+        12800
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 54,
+    "file": "entry_54.bin",
+    "size": 173056,
+    "sha256": "5330e14de27398b15babd1e4f2d6f7fcff297d921afa2bef0cbf5fe3227706b3",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (DLL) (GUI) x86-64, for MS Windows, 6 sections",
+    "sections": [
+      [
+        ".text",
+        107432,
+        107520
+      ],
+      [
+        ".rdata",
+        54230,
+        54272
+      ],
+      [
+        ".data",
+        2872,
+        512
+      ],
+      [
+        ".pdata",
+        6888,
+        7168
+      ],
+      [
+        ".rsrc",
+        1608,
+        2048
+      ],
+      [
+        ".reloc",
+        480,
+        512
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [
+      "msvc_crt",
+      "winusb_libusb"
+    ],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 55,
+    "file": "entry_55.bin",
+    "size": 165968,
+    "sha256": "462b36fd1be6ca9f7563466a89e57c41ef4a4def3e0a84fa885d203aea4a3aaf",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (DLL) (console) x86-64, for MS Windows, 10 sections",
+    "sections": [
+      [
+        ".text",
+        89245,
+        89600
+      ],
+      [
+        ".rdata",
+        46420,
+        46592
+      ],
+      [
+        ".data",
+        7748,
+        3072
+      ],
+      [
+        ".pdata",
+        5352,
+        5632
+      ],
+      [
+        ".gxfg",
+        4208,
+        4608
+      ],
+      [
+        ".retplne",
+        140,
+        512
+      ],
+      [
+        ".tls",
+        9,
+        512
+      ],
+      [
+        "_RDATA",
+        500,
+        512
+      ],
+      [
+        ".rsrc",
+        1416,
+        1536
+      ],
+      [
+        ".reloc",
+        1700,
+        2048
+      ]
+    ],
+    "overlay_bytes": 10320,
+    "dotnet_bundle_marker": false,
+    "markers": [
+      "webview2"
+    ],
+    "signed": true,
+    "sig_status": [
+      "PE checksum   : 0002D7B9",
+      "",
+      ""
+    ]
+  },
+  {
+    "index": 56,
+    "file": "entry_56.bin",
+    "size": 129312,
+    "sha256": "3e19536ed1448c80c6ab7fa835c6a7c7ba44108619c79b3aa099a832c47ed8c3",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "MS Windows icon resource - 7 icons, 16x16 with PNG image data, 16 x 16, 8-bit/color RGBA, non-interl"
+  },
+  {
+    "index": 57,
+    "file": "entry_57.bin",
+    "size": 7799296,
+    "sha256": "ac6b99a9a8499574586de15d273a9bf59e0426a5b7a44de1bbda2e0f9f3c0c03",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (DLL) (GUI) x86-64, for MS Windows, 9 sections",
+    "sections": [
+      [
+        ".text",
+        69120,
+        0
+      ],
+      [
+        ".rdata",
+        57032,
+        0
+      ],
+      [
+        ".data",
+        5616,
+        0
+      ],
+      [
+        ".pdata",
+        5160,
+        0
+      ],
+      [
+        ".fptable",
+        256,
+        0
+      ],
+      [
+        ".vmp0",
+        4314578,
+        0
+      ],
+      [
+        ".vmp1",
+        80,
+        512
+      ],
+      [
+        ".vmp2",
+        7796836,
+        7797248
+      ],
+      [
+        ".reloc",
+        164,
+        512
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [
+      "vmp"
+    ],
+    "signed": false,
+    "sig_status": "unsigned"
+  },
+  {
+    "index": 58,
+    "file": "entry_58.bin",
+    "size": 1338880,
+    "sha256": "1563fc1966e779f0fcb71753f15e73ec770e169a0ad6e3c5af736764d9bd5858",
+    "sha256_ok": true,
+    "ver": "0.0.0.0",
+    "file_type": "PE32+ executable (DLL) (GUI) x86-64, for MS Windows, 7 sections",
+    "sections": [
+      [
+        ".text",
+        1063204,
+        1063424
+      ],
+      [
+        ".rdata",
+        217548,
+        217600
+      ],
+      [
+        ".data",
+        22740,
+        15872
+      ],
+      [
+        ".pdata",
+        31104,
+        31232
+      ],
+      [
+        ".gfids",
+        520,
+        1024
+      ],
+      [
+        ".rsrc",
+        920,
+        1024
+      ],
+      [
+        ".reloc",
+        7328,
+        7680
+      ]
+    ],
+    "overlay_bytes": 0,
+    "dotnet_bundle_marker": false,
+    "markers": [
+      "scintilla"
+    ],
+    "signed": false,
+    "sig_status": "unsigned"
+  }
+]

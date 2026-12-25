@@ -1,0 +1,320 @@
+[
+  {
+    "index": 0,
+    "file": "entry_00.bin",
+    "size": 9903104,
+    "sha256": "a1dbc0939b3afab947d90d78d651e92835d3d9fc4fa0cc36830bb13ce8261f71",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "EXE",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".vmp0",
+      ".vmp1",
+      ".vmp2",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "n1.dll",
+      "FileDescription": "n1",
+      "ProductName": "n1",
+      "CompanyName": "n1",
+      "FileVersion": "1.0.0.0"
+    }
+  },
+  {
+    "index": 2,
+    "file": "entry_02.bin",
+    "size": 58051072,
+    "sha256": "4c506a5b0071d4dacd4045fe9aa5766b4809d773bdc1db74c4c5028a0445e47f",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "EXE",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".ELF0",
+      ".ELF1",
+      ".ELF2",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "QCDMA-Pro.dll",
+      "FileDescription": "QCDMA Pro",
+      "ProductName": "QCDMA Pro",
+      "CompanyName": "Dev-Time",
+      "FileVersion": "2.9.6.6"
+    }
+  },
+  {
+    "index": 3,
+    "file": "entry_03.bin",
+    "size": 7715328,
+    "sha256": "452eda8435149e7c3226ac4e3b14e31a630c6206ab28a18f36b6cf652a05291a",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "EXE",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".fptable",
+      ".vmp0",
+      ".vmp1",
+      ".vmp2",
+      ".reloc"
+    ],
+    "version_info": {}
+  },
+  {
+    "index": 4,
+    "file": "entry_04.bin",
+    "size": 468992,
+    "sha256": "344f076bb1211cb02eca9e5ed2c0ce59bcf74ccbc749ec611538fa14ecb9aad2",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "EXE",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "7z.exe",
+      "FileDescription": "7-Zip Console",
+      "ProductName": "7-Zip",
+      "CompanyName": "Igor Pavlov",
+      "FileVersion": "19.00"
+    }
+  },
+  {
+    "index": 5,
+    "file": "entry_05.bin",
+    "size": 284160,
+    "sha256": "a3fc74468477ba54517157efa5021eaa6ff72f8f5c31e53d89f07d59071c0ae7",
+    "sha256_ok": true,
+    "arch": "x86",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".sxdata",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "7za.dll",
+      "FileDescription": "7z Standalone Plugin",
+      "ProductName": "7-Zip",
+      "CompanyName": "Igor Pavlov",
+      "FileVersion": "23.01"
+    }
+  },
+  {
+    "index": 6,
+    "file": "entry_06.bin",
+    "size": 161792,
+    "sha256": "d88fe8b26519d30dbc1c754f5efa387b1f6f4f8035b197932c1442de77de0537",
+    "sha256_ok": true,
+    "arch": "x86",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".sxdata",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "7zxa.dll",
+      "FileDescription": "7z Standalone Extracting Plugin",
+      "ProductName": "7-Zip",
+      "CompanyName": "Igor Pavlov",
+      "FileVersion": "23.01"
+    }
+  },
+  {
+    "index": 51,
+    "file": "entry_51.bin",
+    "size": 330752,
+    "sha256": "68fcc9577909ed134bbddf8dbc190dd6693d925136acdef83e22ddf381db6340",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "EXE",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".fptable",
+      ".reloc"
+    ],
+    "version_info": {}
+  },
+  {
+    "index": 52,
+    "file": "entry_52.bin",
+    "size": 223744,
+    "sha256": "0ace018bdcc473c03d56a720f082450b53178abea5a337ce0cb5c2a85db41a6e",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "EXE",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".fptable",
+      ".reloc"
+    ],
+    "version_info": {}
+  },
+  {
+    "index": 53,
+    "file": "entry_53.bin",
+    "size": 1679360,
+    "sha256": "34ad9bb80fe8bf28171e671228eb5b64a55caa388c31cb8c0df77c0136735891",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "7z.dll",
+      "FileDescription": "7z Plugin",
+      "ProductName": "7-Zip",
+      "CompanyName": "Igor Pavlov",
+      "FileVersion": "19.00"
+    }
+  },
+  {
+    "index": 54,
+    "file": "entry_54.bin",
+    "size": 173056,
+    "sha256": "5330e14de27398b15babd1e4f2d6f7fcff297d921afa2bef0cbf5fe3227706b3",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "libusb-1.0.dll",
+      "FileDescription": "C library for writing portable USB drivers in userspace",
+      "ProductName": "libusb-1.0",
+      "CompanyName": "libusb.info",
+      "FileVersion": "1.0.26.11724"
+    }
+  },
+  {
+    "index": 55,
+    "file": "entry_55.bin",
+    "size": 165968,
+    "sha256": "462b36fd1be6ca9f7563466a89e57c41ef4a4def3e0a84fa885d203aea4a3aaf",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".gxfg",
+      ".retplne",
+      ".tls",
+      "_RDATA",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "WebView2Loader.dll",
+      "FileDescription": "Microsoft Edge Embedded Browser WebView Loader",
+      "ProductName": "Microsoft Edge Embedded Browser WebView Loader",
+      "CompanyName": "Microsoft Corporation",
+      "FileVersion": "1.0.2903.40"
+    }
+  },
+  {
+    "index": 57,
+    "file": "entry_57.bin",
+    "size": 7799296,
+    "sha256": "ac6b99a9a8499574586de15d273a9bf59e0426a5b7a44de1bbda2e0f9f3c0c03",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".fptable",
+      ".vmp0",
+      ".vmp1",
+      ".vmp2",
+      ".reloc"
+    ],
+    "version_info": {}
+  },
+  {
+    "index": 58,
+    "file": "entry_58.bin",
+    "size": 1338880,
+    "sha256": "1563fc1966e779f0fcb71753f15e73ec770e169a0ad6e3c5af736764d9bd5858",
+    "sha256_ok": true,
+    "arch": "x64",
+    "type": "DLL",
+    "dotnet": false,
+    "sections": [
+      ".text",
+      ".rdata",
+      ".data",
+      ".pdata",
+      ".gfids",
+      ".rsrc",
+      ".reloc"
+    ],
+    "version_info": {
+      "OriginalFilename": "Scintilla.DLL",
+      "FileDescription": "Scintilla.DLL - a Source Editing Component",
+      "ProductName": "Scintilla",
+      "CompanyName": "Neil Hodgson neilh@scintilla.org",
+      "FileVersion": "3.7.2"
+    }
+  }
+]

@@ -1,0 +1,743 @@
+{
+  "n1.exe": {
+    "index": 0,
+    "size": 9903104,
+    "timestamp": 1792068010,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 4054280,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".rdata",
+        "va": "0x3df000",
+        "vsize": 2380110,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".data",
+        "va": "0x625000",
+        "vsize": 471944,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".pdata",
+        "va": "0x699000",
+        "vsize": 227844,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".vmp0",
+        "va": "0x6d1000",
+        "vsize": 3635598,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".vmp1",
+        "va": "0xa49000",
+        "vsize": 3256,
+        "raw_ptr": "0x400",
+        "raw_size": 3584,
+        "entropy": 3.168
+      },
+      {
+        "name": ".vmp2",
+        "va": "0xa4a000",
+        "vsize": 9896420,
+        "raw_ptr": "0x1200",
+        "raw_size": 9896448,
+        "entropy": 7.141
+      },
+      {
+        "name": ".rsrc",
+        "va": "0x13bb000",
+        "vsize": 1378,
+        "raw_ptr": "0x971400",
+        "raw_size": 1536,
+        "entropy": 4.053
+      },
+      {
+        "name": ".reloc",
+        "va": "0x13bc000",
+        "vsize": 204,
+        "raw_ptr": "0x971a00",
+        "raw_size": 512,
+        "entropy": 2.029
+      }
+    ],
+    "imported_dlls": [
+      "ADVAPI32.dll",
+      "bcrypt.dll",
+      "CRYPT32.dll",
+      "IPHLPAPI.DLL",
+      "KERNEL32.dll",
+      "ncrypt.dll",
+      "ole32.dll",
+      "OLEAUT32.dll",
+      "Secur32.dll",
+      "USER32.dll",
+      "VERSION.dll",
+      "WS2_32.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll"
+    ]
+  },
+  "QCDMA-Pro.exe": {
+    "index": 2,
+    "size": 58051072,
+    "timestamp": 1795126458,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 24078728,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".rdata",
+        "va": "0x16f8000",
+        "vsize": 64280972,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".data",
+        "va": "0x5446000",
+        "vsize": 12235520,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".pdata",
+        "va": "0x5ff2000",
+        "vsize": 1330680,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".ELF0",
+        "va": "0x6137000",
+        "vsize": 7015354,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".ELF1",
+        "va": "0x67e8000",
+        "vsize": 696,
+        "raw_ptr": "0x400",
+        "raw_size": 1024,
+        "entropy": 0.837
+      },
+      {
+        "name": ".ELF2",
+        "va": "0x67e9000",
+        "vsize": 57977776,
+        "raw_ptr": "0x800",
+        "raw_size": 57977856,
+        "entropy": 7.16
+      },
+      {
+        "name": ".rsrc",
+        "va": "0x9f34000",
+        "vsize": 70570,
+        "raw_ptr": "0x374b400",
+        "raw_size": 70656,
+        "entropy": 4.551
+      },
+      {
+        "name": ".reloc",
+        "va": "0x9f46000",
+        "vsize": 192,
+        "raw_ptr": "0x375c800",
+        "raw_size": 512,
+        "entropy": 2.151
+      }
+    ],
+    "imported_dlls": [
+      "bcrypt.dll",
+      "Cabinet.dll",
+      "ADVAPI32.dll",
+      "CRYPT32.dll",
+      "IPHLPAPI.DLL",
+      "KERNEL32.dll",
+      "ncrypt.dll",
+      "ole32.dll",
+      "OLEAUT32.dll",
+      "Secur32.dll",
+      "USER32.dll",
+      "VERSION.dll",
+      "WS2_32.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  "CompanionService.exe": {
+    "index": 3,
+    "size": 7715328,
+    "timestamp": 1794253960,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 80800,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".rdata",
+        "va": "0x15000",
+        "vsize": 60700,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".data",
+        "va": "0x24000",
+        "vsize": 7160,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".pdata",
+        "va": "0x26000",
+        "vsize": 5628,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".fptable",
+        "va": "0x28000",
+        "vsize": 256,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".vmp0",
+        "va": "0x29000",
+        "vsize": 4285668,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".vmp1",
+        "va": "0x440000",
+        "vsize": 80,
+        "raw_ptr": "0x400",
+        "raw_size": 512,
+        "entropy": 0.122
+      },
+      {
+        "name": ".vmp2",
+        "va": "0x441000",
+        "vsize": 7713068,
+        "raw_ptr": "0x600",
+        "raw_size": 7713280,
+        "entropy": 7.119
+      },
+      {
+        "name": ".reloc",
+        "va": "0xb9d000",
+        "vsize": 172,
+        "raw_ptr": "0x75b800",
+        "raw_size": 512,
+        "entropy": 1.778
+      }
+    ],
+    "imported_dlls": [
+      "bcrypt.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  "QInstaller.exe": {
+    "index": 51,
+    "size": 330752,
+    "timestamp": 1791326393,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": false,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 226556,
+        "raw_ptr": "0x400",
+        "raw_size": 226816,
+        "entropy": 6.461
+      },
+      {
+        "name": ".rdata",
+        "va": "0x39000",
+        "vsize": 82594,
+        "raw_ptr": "0x37a00",
+        "raw_size": 82944,
+        "entropy": 5.098
+      },
+      {
+        "name": ".data",
+        "va": "0x4e000",
+        "vsize": 10120,
+        "raw_ptr": "0x4be00",
+        "raw_size": 5632,
+        "entropy": 2.902
+      },
+      {
+        "name": ".pdata",
+        "va": "0x51000",
+        "vsize": 11256,
+        "raw_ptr": "0x4d400",
+        "raw_size": 11264,
+        "entropy": 5.59
+      },
+      {
+        "name": ".fptable",
+        "va": "0x54000",
+        "vsize": 256,
+        "raw_ptr": "0x50000",
+        "raw_size": 512,
+        "entropy": -0.0
+      },
+      {
+        "name": ".reloc",
+        "va": "0x55000",
+        "vsize": 2560,
+        "raw_ptr": "0x50200",
+        "raw_size": 2560,
+        "entropy": 5.424
+      }
+    ],
+    "imported_dlls": [
+      "SHELL32.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  "QMaintenance.exe": {
+    "index": 52,
+    "size": 223744,
+    "timestamp": 3368801953,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": false,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 121264,
+        "raw_ptr": "0x400",
+        "raw_size": 121344,
+        "entropy": 6.487
+      },
+      {
+        "name": ".rdata",
+        "va": "0x1f000",
+        "vsize": 87438,
+        "raw_ptr": "0x1de00",
+        "raw_size": 87552,
+        "entropy": 5.338
+      },
+      {
+        "name": ".data",
+        "va": "0x35000",
+        "vsize": 7352,
+        "raw_ptr": "0x33400",
+        "raw_size": 3584,
+        "entropy": 2.357
+      },
+      {
+        "name": ".pdata",
+        "va": "0x37000",
+        "vsize": 6852,
+        "raw_ptr": "0x34200",
+        "raw_size": 7168,
+        "entropy": 5.123
+      },
+      {
+        "name": ".fptable",
+        "va": "0x39000",
+        "vsize": 256,
+        "raw_ptr": "0x35e00",
+        "raw_size": 512,
+        "entropy": -0.0
+      },
+      {
+        "name": ".reloc",
+        "va": "0x3a000",
+        "vsize": 2424,
+        "raw_ptr": "0x36000",
+        "raw_size": 2560,
+        "entropy": 5.324
+      }
+    ],
+    "imported_dlls": [
+      "bcrypt.dll",
+      "SHELL32.dll",
+      "ole32.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  "libusb-1.0.dll": {
+    "index": 54,
+    "size": 173056,
+    "timestamp": 1666964742,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 107432,
+        "raw_ptr": "0x400",
+        "raw_size": 107520,
+        "entropy": 6.262
+      },
+      {
+        "name": ".rdata",
+        "va": "0x1c000",
+        "vsize": 54230,
+        "raw_ptr": "0x1a800",
+        "raw_size": 54272,
+        "entropy": 5.445
+      },
+      {
+        "name": ".data",
+        "va": "0x2a000",
+        "vsize": 2872,
+        "raw_ptr": "0x27c00",
+        "raw_size": 512,
+        "entropy": 0.539
+      },
+      {
+        "name": ".pdata",
+        "va": "0x2b000",
+        "vsize": 6888,
+        "raw_ptr": "0x27e00",
+        "raw_size": 7168,
+        "entropy": 5.178
+      },
+      {
+        "name": ".rsrc",
+        "va": "0x2d000",
+        "vsize": 1608,
+        "raw_ptr": "0x29a00",
+        "raw_size": 2048,
+        "entropy": 3.435
+      },
+      {
+        "name": ".reloc",
+        "va": "0x2e000",
+        "vsize": 480,
+        "raw_ptr": "0x2a200",
+        "raw_size": 512,
+        "entropy": 4.901
+      }
+    ],
+    "imported_dlls": [
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  "WebView2Loader.dll": {
+    "index": 55,
+    "size": 165968,
+    "timestamp": 1731177234,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 89245,
+        "raw_ptr": "0x400",
+        "raw_size": 89600,
+        "entropy": 6.509
+      },
+      {
+        "name": ".rdata",
+        "va": "0x17000",
+        "vsize": 46420,
+        "raw_ptr": "0x16200",
+        "raw_size": 46592,
+        "entropy": 4.809
+      },
+      {
+        "name": ".data",
+        "va": "0x23000",
+        "vsize": 7748,
+        "raw_ptr": "0x21800",
+        "raw_size": 3072,
+        "entropy": 2.202
+      },
+      {
+        "name": ".pdata",
+        "va": "0x25000",
+        "vsize": 5352,
+        "raw_ptr": "0x22400",
+        "raw_size": 5632,
+        "entropy": 4.968
+      },
+      {
+        "name": ".gxfg",
+        "va": "0x27000",
+        "vsize": 4208,
+        "raw_ptr": "0x23a00",
+        "raw_size": 4608,
+        "entropy": 4.747
+      },
+      {
+        "name": ".retplne",
+        "va": "0x29000",
+        "vsize": 140,
+        "raw_ptr": "0x24c00",
+        "raw_size": 512,
+        "entropy": 1.051
+      },
+      {
+        "name": ".tls",
+        "va": "0x2a000",
+        "vsize": 9,
+        "raw_ptr": "0x24e00",
+        "raw_size": 512,
+        "entropy": 0.02
+      },
+      {
+        "name": "_RDATA",
+        "va": "0x2b000",
+        "vsize": 500,
+        "raw_ptr": "0x25000",
+        "raw_size": 512,
+        "entropy": 4.235
+      },
+      {
+        "name": ".rsrc",
+        "va": "0x2c000",
+        "vsize": 1416,
+        "raw_ptr": "0x25200",
+        "raw_size": 1536,
+        "entropy": 3.217
+      },
+      {
+        "name": ".reloc",
+        "va": "0x2d000",
+        "vsize": 1700,
+        "raw_ptr": "0x25800",
+        "raw_size": 2048,
+        "entropy": 4.998
+      }
+    ],
+    "imported_dlls": [
+      "KERNEL32.dll"
+    ]
+  },
+  "DataRuntime.dll": {
+    "index": 57,
+    "size": 7799296,
+    "timestamp": 1792182678,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 69120,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".rdata",
+        "va": "0x12000",
+        "vsize": 57032,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".data",
+        "va": "0x20000",
+        "vsize": 5616,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".pdata",
+        "va": "0x22000",
+        "vsize": 5160,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".fptable",
+        "va": "0x24000",
+        "vsize": 256,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".vmp0",
+        "va": "0x25000",
+        "vsize": 4314578,
+        "raw_ptr": "0x0",
+        "raw_size": 0,
+        "entropy": 0.0
+      },
+      {
+        "name": ".vmp1",
+        "va": "0x443000",
+        "vsize": 80,
+        "raw_ptr": "0x400",
+        "raw_size": 512,
+        "entropy": 0.122
+      },
+      {
+        "name": ".vmp2",
+        "va": "0x444000",
+        "vsize": 7796836,
+        "raw_ptr": "0x600",
+        "raw_size": 7797248,
+        "entropy": 7.143
+      },
+      {
+        "name": ".reloc",
+        "va": "0xbb4000",
+        "vsize": 164,
+        "raw_ptr": "0x770000",
+        "raw_size": 512,
+        "entropy": 1.726
+      }
+    ],
+    "imported_dlls": [
+      "bcrypt.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  "EditorRuntime.dll": {
+    "index": 58,
+    "size": 1338880,
+    "timestamp": 1487464732,
+    "is_64bit": true,
+    "clr_present": false,
+    "export_present": true,
+    "sections": [
+      {
+        "name": ".text",
+        "va": "0x1000",
+        "vsize": 1063204,
+        "raw_ptr": "0x400",
+        "raw_size": 1063424,
+        "entropy": 6.574
+      },
+      {
+        "name": ".rdata",
+        "va": "0x105000",
+        "vsize": 217548,
+        "raw_ptr": "0x103e00",
+        "raw_size": 217600,
+        "entropy": 5.181
+      },
+      {
+        "name": ".data",
+        "va": "0x13b000",
+        "vsize": 22740,
+        "raw_ptr": "0x139000",
+        "raw_size": 15872,
+        "entropy": 3.668
+      },
+      {
+        "name": ".pdata",
+        "va": "0x141000",
+        "vsize": 31104,
+        "raw_ptr": "0x13ce00",
+        "raw_size": 31232,
+        "entropy": 5.988
+      },
+      {
+        "name": ".gfids",
+        "va": "0x149000",
+        "vsize": 520,
+        "raw_ptr": "0x144800",
+        "raw_size": 1024,
+        "entropy": 2.405
+      },
+      {
+        "name": ".rsrc",
+        "va": "0x14a000",
+        "vsize": 920,
+        "raw_ptr": "0x144c00",
+        "raw_size": 1024,
+        "entropy": 3.011
+      },
+      {
+        "name": ".reloc",
+        "va": "0x14b000",
+        "vsize": 7328,
+        "raw_ptr": "0x145000",
+        "raw_size": 7680,
+        "entropy": 5.38
+      }
+    ],
+    "imported_dlls": [
+      "KERNEL32.dll",
+      "USER32.dll",
+      "GDI32.dll",
+      "IMM32.dll",
+      "ole32.dll",
+      "OLEAUT32.dll"
+    ]
+  }
+}
