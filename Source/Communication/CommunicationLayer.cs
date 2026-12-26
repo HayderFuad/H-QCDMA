@@ -188,6 +188,11 @@ public sealed class AdbTransport : IDeviceTransport
         props.TryGetValue("ro.build.version.release", out var ver);
         props.TryGetValue("ro.build.display.id", out var buildId);
         props.TryGetValue("ro.product.name", out var product);
+        props.TryGetValue("ro.build.version.sdk", out var sdk);
+        props.TryGetValue("ro.build.version.security_patch", out var secPatch);
+        props.TryGetValue("ro.hardware", out var hw);
+        props.TryGetValue("ro.board.platform", out var platform);
+        props.TryGetValue("ro.product.cpu.abi", out var abi);
 
         var enriched = target with
         {
@@ -196,6 +201,11 @@ public sealed class AdbTransport : IDeviceTransport
             AndroidVersion = ver ?? target.AndroidVersion,
             BuildId = buildId ?? target.BuildId,
             Product = product ?? target.Product,
+            SdkLevel = sdk,
+            SecurityPatch = secPatch,
+            Hardware = hw,
+            Platform = platform,
+            CpuAbi = abi,
             DisplayName = !string.IsNullOrWhiteSpace(model) ? model : target.DisplayName,
             AdditionalProperties = new Dictionary<string, string>(props, StringComparer.OrdinalIgnoreCase)
             {
@@ -246,6 +256,39 @@ public sealed class AdbTransport : IDeviceTransport
             return OperationResult<string>.Fail("ADB_REBOOT_FAILED", "Failed to reboot device.", res.StdErr);
 
         return OperationResult<string>.Ok("Reboot command sent to authorized ADB device.");
+    }
+
+    public async Task<OperationResult<string>> CheckVersionAsync(CancellationToken ct = default)
+    {
+        var adb = ResolveAdbExecutable();
+        if (adb is null)
+            return OperationResult<string>.Fail("ADB_NOT_FOUND", "ADB executable (adb/adb.exe) was not found.");
+
+        var res = await _runner.RunAsync(adb, new[] { "version" }, _timeout, ct).ConfigureAwait(false);
+        if (res.TimedOut)
+            return OperationResult<string>.Fail("ADB_TIMEOUT", "ADB version query timed out.");
+
+        var parsed = _parser.ParseAdbVersion(res.ExitCode, res.StdOut, res.StdErr);
+        if (parsed.IsSuccess)
+            _logger.Info("ADB", $"Verified ADB binary: {parsed.Value}");
+        return parsed;
+    }
+
+    public async Task<OperationResult<DeviceConnectionState>> GetDeviceStateAsync(string serial, CancellationToken ct = default)
+    {
+        var adb = ResolveAdbExecutable();
+        if (adb is null)
+            return OperationResult<DeviceConnectionState>.Fail("ADB_NOT_FOUND", "ADB executable not found.");
+
+        var serialCheck = InputValidator.ValidateDeviceSerial(serial);
+        if (!serialCheck.IsSuccess)
+            return OperationResult<DeviceConnectionState>.Fail(serialCheck.Error!.Code, serialCheck.Error.Message);
+
+        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "get-state" }, _timeout, ct).ConfigureAwait(false);
+        if (res.TimedOut)
+            return OperationResult<DeviceConnectionState>.Fail("ADB_TIMEOUT", "ADB state query timed out.");
+
+        return OperationResult<DeviceConnectionState>.Ok(_parser.ParseGetStateOutput(res.ExitCode, res.StdOut, res.StdErr));
     }
 }
 

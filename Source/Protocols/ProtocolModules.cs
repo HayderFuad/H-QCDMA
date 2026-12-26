@@ -126,6 +126,37 @@ public sealed partial class AdbProtocolParser : IProtocolModule
 
         return OperationResult<string>.Fail("INSTALL_FAILED", "Application installation failed.", string.IsNullOrWhiteSpace(combined) ? $"Exit code {exitCode}" : combined);
     }
+
+    public OperationResult<string> ParseAdbVersion(int exitCode, string stdout, string stderr)
+    {
+        if (exitCode != 0)
+            return OperationResult<string>.Fail("ADB_VERSION_FAILED", "Failed to query ADB version.", stderr);
+        if (string.IsNullOrWhiteSpace(stdout))
+            return OperationResult<string>.Fail("ADB_VERSION_EMPTY", "ADB returned empty version output.");
+
+        var firstLine = stdout.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .FirstOrDefault() ?? stdout.Trim();
+        return OperationResult<string>.Ok(firstLine);
+    }
+
+    public DeviceConnectionState ParseGetStateOutput(int exitCode, string stdout, string stderr)
+    {
+        if (exitCode != 0)
+        {
+            var err = stderr.ToLowerInvariant();
+            if (err.Contains("unauthorized")) return DeviceConnectionState.Unauthorized;
+            if (err.Contains("offline")) return DeviceConnectionState.Offline;
+            return DeviceConnectionState.Disconnected;
+        }
+        return stdout.Trim().ToLowerInvariant() switch
+        {
+            "device" => DeviceConnectionState.Connected,
+            "unauthorized" => DeviceConnectionState.Unauthorized,
+            "offline" => DeviceConnectionState.Offline,
+            _ => DeviceConnectionState.Disconnected
+        };
+    }
 }
 
 public sealed record MaintenanceFileReport(string FilePath, long SizeBytes, string Sha256, bool Removed, string Reason);

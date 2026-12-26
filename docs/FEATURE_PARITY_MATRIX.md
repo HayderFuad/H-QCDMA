@@ -1,33 +1,37 @@
-# FEATURE_PARITY_MATRIX — H-QCDMA
+# FEATURE_PARITY_MATRIX — H-QCDMA (Phase 2 Updated)
 
-Comparison between **observed original features** (`QCDMA-Tool V2.3.2` screenshot + `V2.9.6.6` static evidence) and the independent **H-QCDMA v1.0.0** implementation.
+Allowed statuses (strictly enforced):
+`IMPLEMENTED AND VERIFIED` · `IMPLEMENTED — NOT HARDWARE VERIFIED` · `PARTIALLY IMPLEMENTED` · `UI ONLY` · `UNAVAILABLE` · `UNVERIFIED`
 
-| Tab / Area | Original Feature / Control | Source | H-QCDMA Status | Implementation Notes |
-|---|---|---|---|---|
-| **Chrome** | Top title bar, custom icon/brand, red badge, min/close | V2.3.2 screenshot | **Implemented** | Rebranded: `H-QCDMA v1.0.0`, `Hayder Fuad`, `DIAG SUITE`, custom `hqcdma.png`/`hqcdma.ico`. |
-| **Chrome** | 7 horizontal top tabs (`CDMA`, `3G / 4G`, `SAMSUNG`, `LG`, `ADB`, `Settings`, `Info`) | V2.3.2 screenshot | **Implemented** | Exact names & order, active emerald `#23A96E`. |
-| **Right Panel** | Port/Device ComboBox + `≡` refresh button | V2.3.2 screenshot | **Implemented** | Scans real ADB devices + Serial/COM ports (`ScanDevicesCommand`). |
-| **Right Panel** | Colored monospace log console (`#282F37`) | V2.3.2 screenshot | **Implemented** | Real color-coded events (yellow/green/pink/cyan/amber/red). |
-| **Status Bar** | Left green tick + status text, right clock | V2.3.2 screenshot | **Implemented** | Live `StatusMessage` + `d/M/yyyy HH:mm` clock timer. |
-| **CDMA** | `PWD/16 Digit`, `Network Mode` Read/Write | V2.3.2 screenshot | **Restricted / Unavailable** | Visible in classic layout (muted), logs `[UNAVAILABLE]` — never simulates success. |
-| **CDMA** | `SPC` Send/Reset/Read | V2.3.2 screenshot | **Excluded (Policy)** | Security code / SPC bypass excluded. |
-| **CDMA** | `Modem Config` Backup/Restore, `Include IMEI`, `SPC+INFO`, `Set Offline` | V2.3.2 screenshot | **Restricted / Unavailable** | Undocumented QCN/NV & IMEI modification excluded. |
-| **CDMA** | `Services` (LG/China Telecom/All Unlock, `Fix Baseband`, `Fix Replace SIM`, `Ers Policyman`, toggles) | V2.3.2 screenshot | **Excluded / Restricted** | Carrier unlock & policy-file deletion disabled; never simulated. |
-| **CDMA** | `Data` (`Write 3G Settings`, `Enable 4G LTE`, `Switch`) | V2.3.2 screenshot | **Restricted / Unavailable** | Undocumented carrier NV writes disabled. |
-| **CDMA** | Large bottom `START` button | V2.3.2 screenshot | **Implemented (Safe)** | Runs real COM/ADB scan & read-only serial probe when a real port is selected. |
-| **3G / 4G** | Serial/COM port probe + optional read-only `ATI` query | Independent (`SerialDiagnosticsService`) | **Implemented** | Real `System.IO.Ports` open/signal read/close w/ error handling. |
-| **3G / 4G** | Active host network interfaces viewer | Independent | **Implemented** | Real `NetworkInterface.GetAllNetworkInterfaces()`. |
-| **3G / 4G** | Band lock / Carrier MBN patch | V2.9.6.6 ZIP metadata | **Excluded (Policy)** | Proprietary/MagiskHide/carrier bypass excluded. |
-| **SAMSUNG** | Authorized ADB scan, `getprop` info, confirmed reboot | Independent | **Implemented** | Requires explicit checkbox confirmation for reboot. |
-| **SAMSUNG** | KG / lock bypass, CSC / carrier unlock | V2.9.6.6 `kg.png` / policy | **Excluded (Policy)** | Explicitly excluded. |
-| **LG** | Authorized ADB scan, `getprop`, Serial probe | Independent | **Implemented** | Safe read-only diagnostics only. |
-| **LG** | LG CDMA unlock / LG LAF flash | V2.3.2 screenshot | **Excluded / Unavailable** | Undocumented / restricted. |
-| **ADB** | `adb devices -l` & states (`device`/`unauthorized`/`offline`) | V2.9.6.6 `QInstaller.exe` (`EV-16`) | **Implemented & Tested** | Safe `ArgumentList` execution (`AdbTransport`). |
-| **ADB** | Read-only device info (`getprop`) | Verified ADB | **Implemented & Tested** | Populates Manufacturer/Model/Android/Build/Product. |
-| **ADB** | APK Installer (`adb install -r` + Browse) | V2.9.6.6 `QInstaller.exe` (`EV-16`) | **Implemented & Tested** | Extension/existence validation, timeout, error classification. |
-| **ADB** | Downloads Maintenance (`SHA-256` verify + confirmed delete) | V2.9.6.6 `QMaintenance.exe` (`EV-17`) | **Implemented & Tested** | Dry-run default, explicit confirmation checkbox. |
-| **ADB** | Safe ZIP Archive Inspector (`Zip-Slip` & size guard) | V2.9.6.6 `7z` suite | **Implemented & Tested** | Lists entries safely and flags unsafe paths. |
-| **Settings** | Custom ADB path, timeouts, baud rate, Dark theme, Test Mode | Independent + `QTheme.xml` | **Implemented & Tested** | Versioned JSON (`schemaVersion=1`), atomic write. |
-| **Settings** | Backup / Restore config (`SHA-256`) + History list | Independent | **Implemented & Tested** | Quarantines corrupt files automatically. |
-| **Info** | Branding, runtime/OS/.NET info, export/clear console log | Independent | **Implemented** | Real live diagnostics + honest policy disclosure. |
-| **Global** | Defender exclusion (`Add-MpPreference`) / `n1.exe` licensing | V2.9.6.6 `hdr0` | **Excluded (Security)** | Explicitly omitted; runs `asInvoker`. |
+| Original Feature Name | Tab / Location | H-QCDMA Implementation | Implementation Status | Evidence / Documentation Source | Test Status | Real Hardware Validation | Remaining Limitations |
+|---|---|---|---|---|---|---|---|
+| Title bar, brand, red badge, min/close | Global Chrome | Rebranded `H-QCDMA v1.0.0`, `Hayder Fuad`, `DIAG SUITE`, `hqcdma.ico` | `IMPLEMENTED AND VERIFIED` | V2.3.2 screenshot, `docs/UI_COMPARISON_REPORT.md` | Visual (`Xvfb`) + Functional | N/A (UI) | Windows multi-DPI visual check pending |
+| 7 horizontal top tabs | Global Chrome | `CDMA`, `3G / 4G`, `SAMSUNG`, `LG`, `ADB`, `Settings`, `Info` | `IMPLEMENTED AND VERIFIED` | V2.3.2 screenshot | Visual + Functional (`NavigationCommands_SwitchAllClassicTabs`) | N/A (UI) | Exact interior of non-CDMA original tabs unseen |
+| Right port ComboBox + `≡` refresh | Right Panel | `ScanDevicesCommand` across ADB, Serial, USB (+ explicit Test Mode) | `IMPLEMENTED — NOT HARDWARE VERIFIED` | V2.3.2 screenshot | Unit + Integration + Functional | Not tested (no handset/COM) | Physical plug/unplug test pending |
+| Colored monospace log console | Right Panel | `#282F37` `ItemsControl` w/ color tokens + atomic export | `IMPLEMENTED AND VERIFIED` | V2.3.2 screenshot | Visual + Functional (`ExportLogFile_WritesRealLogAtomically`) | N/A (UI) | Font fallback (`DejaVu Sans Mono` on Linux vs `Consolas` on Win) |
+| Status bar + live clock | Bottom Bar | Green bar, `StatusMessage`, `d/M/yyyy HH:mm` timer | `IMPLEMENTED AND VERIFIED` | V2.3.2 screenshot | Visual (`Xvfb`) | N/A (UI) | None |
+| `PWD/16 Digit` NV unlock | `CDMA` → Tools | Muted control → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot (UNVERIFIED in V2.9.6.6) | Functional (`RestrictedControls_NeverSimulateFakeSuccess`) | Excluded | Restricted/undocumented NV password op |
+| `Network Mode` Read / Write | `CDMA` → Tools | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot | Functional | Excluded | Undocumented OEM NV protocol |
+| `SPC` Send / Reset / Read | `CDMA` → Tools | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot | Functional | Excluded | Security-code/SPC bypass excluded by policy |
+| `Modem Config` Backup / Restore / `Include IMEI` / `SPC+INFO` / `Set Offline` | `CDMA` → Tools | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot | Functional | Excluded | Proprietary QCN/NV & IMEI handling excluded |
+| `Services` (`Unlock CDMA`, `Fix Baseband`, `Fix Replace SIM`, `Ers Policyman`, toggles) | `CDMA` → Services | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot | Functional | Excluded | Carrier unlock & policy deletion excluded |
+| `Data` (`Write 3G Settings`, `Enable 4G LTE`, `Switch`) | `CDMA` → Data | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot | Functional | Excluded | Undocumented carrier NV writes |
+| Bottom `START` button | `CDMA` / `3G / 4G` / `ADB` / `SAMSUNG` / `LG` | Triggers real safe scan / probe / info workflow for active tab | `IMPLEMENTED — NOT HARDWARE VERIFIED` | V2.3.2 screenshot | Visual + Functional | Not tested (no device) | Never triggers restricted operations |
+| USB Device Detection | `DeviceManager` / Right Panel | `UsbDeviceScanner` (Windows `Get-PnpDevice` JSON + Linux `sysfs`) | `PARTIALLY IMPLEMENTED` | V2.9.6.6 `libusb-1.0.dll` (`EV-09`) | Unit (Win JSON + synthetic sysfs) | Not tested (no USB bus in VM) | Windows PnP execution untested on real USB phones |
+| Serial / COM Port Enumeration | `3G / 4G` / Right Panel | `SerialPortScanner` (`System.IO.Ports`) | `IMPLEMENTED — NOT HARDWARE VERIFIED` | `PortOpen.png` (`EV-07`) | Unit + Integration | Not tested (no USB-Serial) | `/dev/ttyS0` only on Linux VM |
+| Serial Port Probe & Read-Only AT ID (`ATI`, `AT+CGMI/MM/MR`) | `3G / 4G` / `LG` | `SerialDiagnosticsService` w/ baud validation & async cancel | `IMPLEMENTED — NOT HARDWARE VERIFIED` | 3GPP TS 27.007 (independent) | Unit + Real missing-port error test | Not tested (no modem) | Physical modem timing untested |
+| Host Network Interfaces Viewer | `3G / 4G` | `NetworkInterface.GetAllNetworkInterfaces()` | `IMPLEMENTED AND VERIFIED` | Independent | Visual (`hqcdma_3g4g.png`) | Host NICs verified (`lo`, `enp0s3`) | Read-only |
+| `ADB` version check & binary detection | `ADB` / `Info` | `AdbTransport.CheckVersionAsync` + `AdbProtocolParser.ParseAdbVersion` | `IMPLEMENTED AND VERIFIED` | V2.9.6.6 `QInstaller.exe` (`EV-16`) | Unit + **Real `adb 1.0.41` CLI test** | CLI verified (0 phones) | Physical handset pending |
+| `ADB` device detection & disconnect tracking | `ADB` / Right Panel | `AdbTransport.EnumerateDevicesAsync` + `LastDisconnectedIds` | `IMPLEMENTED — NOT HARDWARE VERIFIED` | V2.9.6.6 `QInstaller.exe` (`EV-16`, `EV-18`) | Unit + Mock + Real `adb devices -l` (empty) | Not tested (no phone) | Needs real authorized/unauthorized handset |
+| `ADB` read-only device info (`getprop`) | `ADB` / `SAMSUNG` / `LG` | Reads Mfg, Model, Android, SDK, SecurityPatch, Build, Product, Hardware, Platform, CPU ABI | `IMPLEMENTED — NOT HARDWARE VERIFIED` | Standard Android ADB | Unit + Mocked Integration | Not tested (no phone) | Needs real handset check |
+| `ADB` APK Installer (`adb install -r` + Browse) | `ADB` | `AdbTransport.InstallApkAsync` w/ validation, timeout, error classifier | `IMPLEMENTED — NOT HARDWARE VERIFIED` | V2.9.6.6 `QInstaller.exe` (`EV-16`) | Unit + Mocked Integration + Security | Not tested (no phone) | Needs real APK install test |
+| `ADB` Confirmed Reboot | `ADB` / `SAMSUNG` | `AdbTransport.RebootAsync` (requires explicit checkbox) | `IMPLEMENTED — NOT HARDWARE VERIFIED` | Standard Android ADB | Integration + Functional | Not tested (no phone) | Needs real handset test |
+| Downloads Maintenance (`SHA-256` verify & clean) | `ADB` | `DownloadsMaintenanceWorkflow` (dry-run default + confirm) | `IMPLEMENTED AND VERIFIED` | V2.9.6.6 `QMaintenance.exe` (`EV-17`) | Unit + Functional | N/A (local FS) | None |
+| Safe ZIP Archive Inspector | `ADB` | `ArchiveInspector` (Zip-Slip & bomb limits) | `IMPLEMENTED AND VERIFIED` | V2.9.6.6 `7z` suite (`EV-09`) | Functional + Security | N/A (local FS) | ZIP only (no 7z binary bundled) |
+| Settings, Backup/Restore (`SHA-256`), History | `Settings` | `ConfigurationManager`, `OperationHistoryStore`, atomic writes | `IMPLEMENTED AND VERIFIED` | `QTheme.xml` (`EV-08`) + independent | Unit + Functional | N/A (local FS) | None |
+| `SAMSUNG` KG / CSC / Carrier Unlock | `SAMSUNG` | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | `kg.png` (`EV-07`) / policy | Functional | Excluded | Security bypass excluded |
+| `LG` CDMA Unlock / LAF Flash | `LG` | Muted controls → logs `[UNAVAILABLE]` | `UNAVAILABLE` | V2.3.2 screenshot | Functional | Excluded | Undocumented / restricted |
+| `WebView2` / `Motorola` / `Unisoc` / `QSPKG001` | V2.9.6.6 internal | Not implemented | `UNVERIFIED` | `hdr0` / `entry_30,49,50,55` | None | None | No screenshots or protocol docs |
+| `n1.exe` Licensing / `CompanionService.exe` Defender Exclusion / `MagiskHidePropsConf` | V2.9.6.6 installer | Explicitly omitted (`asInvoker`, zero exclusions) | `UNAVAILABLE` | `SECURITY_ASSESSMENT.md` | Security Policy | Excluded | Intentionally excluded |
+| `.hqproj` Open Project Format | `Protocols` | `ProjectFileFormat` (JSON replacing opaque `.myp`) | `PARTIALLY IMPLEMENTED` | `QCDMA-ToolProFile.myp` (`hdr0`) | Unit | N/A | UI open/save dialog not yet wired |
+| `Info` Diagnostics & Log Export | `Info` | Branding, OS/.NET runtime, atomic `ExportLogFile()` | `IMPLEMENTED AND VERIFIED` | Independent | Visual + Functional | N/A | None |

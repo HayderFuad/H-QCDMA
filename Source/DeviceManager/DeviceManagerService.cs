@@ -20,14 +20,17 @@ public sealed class DeviceManagerService
     private readonly DeviceProfileStore _profiles;
     private readonly IAppLogger _logger;
     private readonly IErrorHandler _errors;
+    private readonly UsbDeviceScanner _usb;
 
     private List<DeviceInfo> _devices = new();
+    private List<string> _lastDisconnectedIds = new();
     private DeviceInfo? _selectedDevice;
 
     public event EventHandler? DevicesChanged;
     public event EventHandler? HistoryChanged;
 
     public IReadOnlyList<DeviceInfo> Devices => _devices.AsReadOnly();
+    public IReadOnlyList<string> LastDisconnectedIds => _lastDisconnectedIds.AsReadOnly();
     public DeviceInfo? SelectedDevice => _selectedDevice;
     public bool IsTestModeActive => _config.Current.ExplicitTestModeEnabled;
     public string? ResolvedAdbPath => _adb.ResolveAdbExecutable();
@@ -41,7 +44,8 @@ public sealed class DeviceManagerService
         OperationHistoryStore history,
         DeviceProfileStore profiles,
         IAppLogger logger,
-        IErrorHandler errors)
+        IErrorHandler errors,
+        UsbDeviceScanner? usbScanner = null)
     {
         _adb = adb;
         _serial = serial;
@@ -52,6 +56,7 @@ public sealed class DeviceManagerService
         _profiles = profiles;
         _logger = logger;
         _errors = errors;
+        _usb = usbScanner ?? new UsbDeviceScanner(new ProcessRunner(), logger);
     }
 
     public void RefreshTransportSettings()
@@ -59,10 +64,21 @@ public sealed class DeviceManagerService
         _adb.UpdateSettings(_config.Current.CustomAdbPath, TimeSpan.FromSeconds(_config.Current.CommandTimeoutSeconds));
     }
 
+    public Task<OperationResult<string>> CheckAdbVersionAsync(CancellationToken ct = default)
+    {
+        RefreshTransportSettings();
+        return _adb.CheckVersionAsync(ct);
+    }
+
     public async Task<OperationResult<IReadOnlyList<DeviceInfo>>> ScanDevicesAsync(CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
         RefreshTransportSettings();
+        var previousConnected = _devices
+            .Where(d => d.State == DeviceConnectionState.Connected && !d.IsSimulatedTestDevice)
+            .Select(d => d.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var discovered = new List<DeviceInfo>();
         var warnings = new List<string>();
 
@@ -78,6 +94,12 @@ public sealed class DeviceManagerService
         else if (serialRes.Error is not null)
             warnings.Add(serialRes.Error.Message);
 
+        var usbRes = await _usb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+        if (usbRes.IsSuccess && usbRes.Value is not null)
+            discovered.AddRange(usbRes.Value);
+        else if (usbRes.Error is not null && usbRes.Error.Code != "USB_SYSFS_UNAVAILABLE")
+            warnings.Add(usbRes.Error.Message);
+
         if (_config.Current.ExplicitTestModeEnabled)
         {
             var simRes = await _testTransport.EnumerateDevicesAsync(ct).ConfigureAwait(false);
@@ -86,10 +108,17 @@ public sealed class DeviceManagerService
             _logger.Warn("DeviceManager", "[TEST MODE] Simulated reference device included because Explicit Test Mode is enabled.");
         }
 
+        var currentIds = discovered.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _lastDisconnectedIds = previousConnected.Where(id => !currentIds.Contains(id)).ToList();
+        foreach (var lostId in _lastDisconnectedIds)
+            _logger.Warn("DeviceManager", $"Previously connected device disconnected: {lostId}");
+
         _devices = discovered;
         if (_selectedDevice is not null)
             _selectedDevice = _devices.FirstOrDefault(d => d.Id == _selectedDevice.Id);
-        _selectedDevice ??= _devices.FirstOrDefault(d => d.State == DeviceConnectionState.Connected) ?? _devices.FirstOrDefault();
+        _selectedDevice ??= _devices.FirstOrDefault(d => d.Transport == DeviceTransportKind.Adb && d.State == DeviceConnectionState.Connected)
+            ?? _devices.FirstOrDefault(d => d.State == DeviceConnectionState.Connected)
+            ?? _devices.FirstOrDefault();
 
         foreach (var d in _devices.Where(x => !x.IsSimulatedTestDevice))
         {
@@ -98,7 +127,7 @@ public sealed class DeviceManagerService
 
         RecordOperation("ScanDevices", "All Transports", true,
             warnings.Count == 0
-                ? $"Found {_devices.Count} device/port item(s)."
+                ? $"Found {_devices.Count} device/port item(s)." + (_lastDisconnectedIds.Count > 0 ? $" Disconnected: {string.Join(", ", _lastDisconnectedIds)}" : string.Empty)
                 : $"Found {_devices.Count} item(s) ({warnings.Count} warning(s): {string.Join("; ", warnings)})",
             sw.ElapsedMilliseconds, _config.Current.ExplicitTestModeEnabled);
 

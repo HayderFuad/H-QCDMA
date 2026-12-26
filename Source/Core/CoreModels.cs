@@ -25,6 +25,7 @@ public enum DeviceTransportKind
 {
     Adb,
     SerialPort,
+    Usb,
     TestModeSimulated
 }
 
@@ -40,7 +41,13 @@ public sealed record DeviceInfo(
     string? BuildId = null,
     string? PortOrEndpoint = null,
     bool IsSimulatedTestDevice = false,
-    IReadOnlyDictionary<string, string>? AdditionalProperties = null)
+    IReadOnlyDictionary<string, string>? AdditionalProperties = null,
+    string? SdkLevel = null,
+    string? SecurityPatch = null,
+    string? Hardware = null,
+    string? Platform = null,
+    string? CpuAbi = null,
+    string? VidPid = null)
 {
     public DateTimeOffset ObservedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 }

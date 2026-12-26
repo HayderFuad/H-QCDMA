@@ -341,9 +341,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 Raise(nameof(AdbStatus));
                 StatusMessage = $"Scan complete: {Devices.Count} item(s) detected.";
                 AppendConsole($"> Detected {Devices.Count} device/port item(s).", Devices.Count > 0 ? "#4BE07C" : "#9CA3AF");
+                foreach (var lost in _deviceManager.LastDisconnectedIds)
+                    AppendConsole($"  ! DISCONNECTED: {lost}", "#FBBF24");
                 foreach (var d in Devices)
                 {
-                    AppendConsole($"  • {d.DisplayName} [{d.Transport}] — {d.State} ({d.Id})", d.IsSimulatedTestDevice ? "#FBBF24" : "#56D4E8");
+                    var extra = !string.IsNullOrWhiteSpace(d.VidPid) ? $" VID:PID={d.VidPid}" : string.Empty;
+                    AppendConsole($"  • {d.DisplayName} [{d.Transport}] — {d.State} ({d.Id}){extra}", d.IsSimulatedTestDevice ? "#FBBF24" : "#56D4E8");
                 }
             });
         }
@@ -365,11 +368,23 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             if (res.IsSuccess && res.Value is not null)
             {
                 var d = res.Value;
-                AppendConsole($"> Manufacturer : {d.Manufacturer ?? "N/A"}", "#4BE07C");
-                AppendConsole($"> Model        : {d.Model ?? d.DisplayName}", "#4BE07C");
-                AppendConsole($"> Android Ver  : {d.AndroidVersion ?? "N/A"}", "#56D4E8");
-                AppendConsole($"> Build ID     : {d.BuildId ?? "N/A"}", "#56D4E8");
-                AppendConsole($"> Product      : {d.Product ?? "N/A"}", "#56D4E8");
+                AppendConsole($"> Manufacturer   : {d.Manufacturer ?? "N/A"}", "#4BE07C");
+                AppendConsole($"> Model          : {d.Model ?? d.DisplayName}", "#4BE07C");
+                AppendConsole($"> Android Ver    : {d.AndroidVersion ?? "N/A"}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(d.SdkLevel))
+                    AppendConsole($"> SDK Level      : {d.SdkLevel}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(d.SecurityPatch))
+                    AppendConsole($"> Security Patch : {d.SecurityPatch}", "#56D4E8");
+                AppendConsole($"> Build ID       : {d.BuildId ?? "N/A"}", "#56D4E8");
+                AppendConsole($"> Product        : {d.Product ?? "N/A"}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(d.Hardware))
+                    AppendConsole($"> Hardware       : {d.Hardware}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(d.Platform))
+                    AppendConsole($"> Platform       : {d.Platform}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(d.CpuAbi))
+                    AppendConsole($"> CPU ABI        : {d.CpuAbi}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(d.VidPid))
+                    AppendConsole($"> USB VID:PID    : {d.VidPid}", "#56D4E8");
                 StatusMessage = $"Updated info for {d.DisplayName}";
             }
             else
@@ -398,9 +413,15 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 var r = res.Value;
                 AppendConsole($"> {r.Message}", r.OpenedSuccessfully ? "#4BE07C" : "#FBBF24");
                 if (r.OpenedSuccessfully)
-                    AppendConsole($"> Signals      : CTS={r.CtsHolding}  DSR={r.DsrHolding}  CD={r.CdHolding}", "#56D4E8");
+                    AppendConsole($"> Signals        : CTS={r.CtsHolding}  DSR={r.DsrHolding}  CD={r.CdHolding}", "#56D4E8");
                 if (!string.IsNullOrWhiteSpace(r.AtiResponse))
-                    AppendConsole($"> ATI Response : {r.AtiResponse}", "#4BE07C");
+                    AppendConsole($"> ATI Response   : {r.AtiResponse}", "#4BE07C");
+                if (!string.IsNullOrWhiteSpace(r.ModemManufacturer))
+                    AppendConsole($"> Modem Mfg      : {r.ModemManufacturer}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(r.ModemModel))
+                    AppendConsole($"> Modem Model    : {r.ModemModel}", "#56D4E8");
+                if (!string.IsNullOrWhiteSpace(r.ModemFirmware))
+                    AppendConsole($"> Modem Firmware : {r.ModemFirmware}", "#56D4E8");
                 StatusMessage = r.Message;
             }
             else
@@ -535,45 +556,77 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public void BackupConfig()
     {
-        var backupFile = Path.Combine(_engine.DataDirectory, $"settings-backup-{DateTime.Now:yyyyMMdd-HHmmss}.json");
-        var res = _config.CreateBackup(backupFile);
-        SettingsStatus = res.IsSuccess ? $"Backup saved: {backupFile} (SHA-256: {res.Value![..12]}...)" : res.Error!.Message;
+        try
+        {
+            var backupFile = Path.Combine(_engine.DataDirectory, $"settings-backup-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            var res = _config.CreateBackup(backupFile);
+            SettingsStatus = res.IsSuccess ? $"Backup saved: {backupFile} (SHA-256: {res.Value![..12]}...)" : $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+            AppendConsole($"> {SettingsStatus}", res.IsSuccess ? "#4BE07C" : "#F87171");
+        }
+        catch (Exception ex)
+        {
+            SettingsStatus = $"ERROR: Failed to create backup — {ex.Message}";
+            AppendConsole($"> {SettingsStatus}", "#F87171");
+        }
     }
 
     public void RestoreConfig()
     {
-        var latest = Directory.GetFiles(_engine.DataDirectory, "settings-backup-*.json").OrderByDescending(f => f).FirstOrDefault();
-        if (latest is null)
+        try
         {
-            SettingsStatus = "No backup file found in data directory.";
-            return;
+            var latest = Directory.GetFiles(_engine.DataDirectory, "settings-backup-*.json").OrderByDescending(f => f).FirstOrDefault();
+            if (latest is null)
+            {
+                SettingsStatus = "No backup file found in data directory.";
+                AppendConsole($"> {SettingsStatus}", "#FBBF24");
+                return;
+            }
+            var res = _config.RestoreBackup(latest);
+            if (res.IsSuccess)
+            {
+                CustomAdbPath = _config.Current.CustomAdbPath;
+                CommandTimeoutSeconds = _config.Current.CommandTimeoutSeconds;
+                ApkTimeoutSeconds = _config.Current.ApkInstallTimeoutSeconds;
+                SerialBaudRate = _config.Current.SerialBaudRate;
+                MaintenanceDir = _config.Current.DownloadsDirectory;
+                ExplicitTestMode = _config.Current.ExplicitTestModeEnabled;
+                IsDarkTheme = _config.Current.Theme == AppThemeMode.Dark;
+                SettingsStatus = $"Restored from {Path.GetFileName(latest)} (SHA-256 verified).";
+                AppendConsole($"> {SettingsStatus}", "#4BE07C");
+                Raise(nameof(IsTestModeBannerVisible));
+                Raise(nameof(SystemStatusText));
+            }
+            else
+            {
+                SettingsStatus = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+                AppendConsole($"> {SettingsStatus}", "#F87171");
+            }
         }
-        var res = _config.RestoreBackup(latest);
-        if (res.IsSuccess)
+        catch (Exception ex)
         {
-            CustomAdbPath = _config.Current.CustomAdbPath;
-            CommandTimeoutSeconds = _config.Current.CommandTimeoutSeconds;
-            ApkTimeoutSeconds = _config.Current.ApkInstallTimeoutSeconds;
-            SerialBaudRate = _config.Current.SerialBaudRate;
-            MaintenanceDir = _config.Current.DownloadsDirectory;
-            ExplicitTestMode = _config.Current.ExplicitTestModeEnabled;
-            IsDarkTheme = _config.Current.Theme == AppThemeMode.Dark;
-            SettingsStatus = $"Restored from {Path.GetFileName(latest)} (SHA-256 verified).";
-            Raise(nameof(IsTestModeBannerVisible));
-            Raise(nameof(SystemStatusText));
-        }
-        else
-        {
-            SettingsStatus = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+            SettingsStatus = $"ERROR: Failed to restore backup — {ex.Message}";
+            AppendConsole($"> {SettingsStatus}", "#F87171");
         }
     }
 
-    public void ExportLogFile()
+    public OperationResult<string> ExportLogFile()
     {
-        var outPath = Path.Combine(_engine.DataDirectory, $"hqcdma-console-{DateTime.Now:yyyyMMdd-HHmmss}.log");
-        File.WriteAllLines(outPath, ConsoleLines.Select(l => l.Text));
-        StatusMessage = $"Console log exported to {outPath}";
-        AppendConsole($"> Exported console log to {outPath}", "#4BE07C");
+        try
+        {
+            var outPath = Path.Combine(_engine.DataDirectory, $"hqcdma-console-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            var content = string.Join(Environment.NewLine, ConsoleLines.Select(l => l.Text)) + Environment.NewLine;
+            PathSafety.AtomicWriteAllText(outPath, content);
+            StatusMessage = $"Console log exported to {outPath}";
+            AppendConsole($"> Exported console log to {outPath}", "#4BE07C");
+            return OperationResult<string>.Ok(outPath);
+        }
+        catch (Exception ex)
+        {
+            var msg = $"Failed to export console log: {ex.Message}";
+            StatusMessage = msg;
+            AppendConsole($"> ERROR: {msg}", "#F87171");
+            return OperationResult<string>.Fail("LOG_EXPORT_FAILED", msg, ex: ex);
+        }
     }
 
     private void ClearConsole()
