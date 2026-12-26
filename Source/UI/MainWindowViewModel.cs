@@ -5,11 +5,13 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using HQcdma.Communication;
 using HQcdma.Configuration;
 using HQcdma.Core;
 using HQcdma.Database;
 using HQcdma.DeviceManager;
 using HQcdma.Logging;
+using HQcdma.Protocols;
 using HQcdma.Security;
 
 namespace HQcdma.UI;
@@ -76,6 +78,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string _settingsStatus = string.Empty;
     private DeviceInfo? _selectedDevice;
 
+    // Project file management (.hqproj)
+    private HqProjectDocument? _currentProject;
+    private string? _currentProjectPath;
+    private string _currentProjectName = "Untitled";
+    private string _projectNotes = string.Empty;
+    private bool _isProjectDirty;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string ProductName => AppMetadata.ProductName;
@@ -83,16 +92,48 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public string DeveloperName => AppMetadata.DeveloperName;
     public string ProductCopyright => AppMetadata.Copyright;
     public string ProductDescription => AppMetadata.Description;
-    public string WindowTitle => $"{AppMetadata.ProductName} v{AppMetadata.Version}";
+    public string WindowTitle => _currentProject is null
+        ? $"{AppMetadata.ProductName} v{AppMetadata.Version}"
+        : $"{AppMetadata.ProductName} v{AppMetadata.Version} — {_currentProjectName}{(_isProjectDirty ? "*" : string.Empty)}";
     public string DataDirectory => _engine.DataDirectory;
     public string AdbStatus => _deviceManager.ResolvedAdbPath ?? "Not detected (configure in Settings)";
     public string RuntimeSummary => $"{System.Runtime.InteropServices.RuntimeInformation.OSDescription} • .NET {Environment.Version}";
+
+    public HqProjectDocument? CurrentProject => _currentProject;
+    public string? CurrentProjectPath
+    {
+        get => _currentProjectPath;
+        private set { if (Set(ref _currentProjectPath, value)) Raise(nameof(WindowTitle)); }
+    }
+    public string CurrentProjectName
+    {
+        get => _currentProjectName;
+        set
+        {
+            if (Set(ref _currentProjectName, value))
+            {
+                MarkProjectDirty();
+                Raise(nameof(WindowTitle));
+            }
+        }
+    }
+    public string ProjectNotes
+    {
+        get => _projectNotes;
+        set { if (Set(ref _projectNotes, value)) MarkProjectDirty(); }
+    }
+    public bool IsProjectDirty
+    {
+        get => _isProjectDirty;
+        private set { if (Set(ref _isProjectDirty, value)) Raise(nameof(WindowTitle)); }
+    }
 
     public ObservableCollection<DeviceInfo> Devices { get; } = new();
     public ObservableCollection<LogEntry> Logs { get; } = new();
     public ObservableCollection<ConsoleLogLine> ConsoleLines { get; } = new();
     public ObservableCollection<OperationRecord> History { get; } = new();
     public ObservableCollection<ArchiveEntryInfo> ArchiveEntries { get; } = new();
+    public ObservableCollection<string> RecentProjects { get; } = new();
 
     public IReadOnlyList<string> PwdPresets { get; } = new[] { "Default", "Custom (Restricted)" };
     public IReadOnlyList<string> SpcTargets { get; } = new[] { "NV", "Service (Restricted)" };
@@ -256,6 +297,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
         WriteStartupBanner();
         RefreshHistory();
+        RefreshRecentProjects();
 
         _logger.EntryWritten += (_, e) => PostToUi(() =>
         {
@@ -535,7 +577,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             DownloadsDirectory = MaintenanceDir.Trim(),
             ExplicitTestModeEnabled = ExplicitTestMode,
             MaxHistoryEntries = _config.Current.MaxHistoryEntries,
-            UiFontSize = _config.Current.UiFontSize
+            UiFontSize = _config.Current.UiFontSize,
+            RecentProjects = _config.Current.RecentProjects.ToList()
         };
 
         var res = _config.Save(updated);
@@ -627,6 +670,187 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             AppendConsole($"> ERROR: {msg}", "#F87171");
             return OperationResult<string>.Fail("LOG_EXPORT_FAILED", msg, ex: ex);
         }
+    }
+
+    public OperationResult<HqProjectDocument> NewProject(string? name = null)
+    {
+        var projectName = string.IsNullOrWhiteSpace(name) ? "Untitled Project" : name.Trim();
+        var doc = ProjectFileFormat.CreateNew(
+            projectName,
+            notes: string.Empty,
+            referencedPaths: Array.Empty<string>(),
+            selectedTab: ActivePage,
+            targetPort: SelectedDevice?.Id,
+            baudRate: SerialBaudRate);
+
+        _currentProject = doc;
+        _currentProjectName = doc.Name;
+        _projectNotes = string.Empty;
+        _currentProjectPath = null;
+        _isProjectDirty = true;
+        Raise(nameof(CurrentProject));
+        Raise(nameof(CurrentProjectName));
+        Raise(nameof(ProjectNotes));
+        Raise(nameof(CurrentProjectPath));
+        Raise(nameof(IsProjectDirty));
+        Raise(nameof(WindowTitle));
+
+        StatusMessage = $"New project created: {doc.Name} (unsaved).";
+        AppendConsole($"> New project created: {doc.Name} (use File > Save Project to save .hqproj).", "#56D4E8");
+        _logger.Info("Project", $"Created new project: {doc.Name}");
+        return OperationResult<HqProjectDocument>.Ok(doc);
+    }
+
+    public OperationResult<HqProjectDocument> OpenProject(string path)
+    {
+        var res = ProjectFileFormat.Load(path);
+        if (!res.IsSuccess || res.Value is null)
+        {
+            var errMsg = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+            StatusMessage = errMsg;
+            AppendConsole($"> {errMsg}", "#F87171");
+            _logger.Warn("Project", "Failed to open project.", $"{path} | {res.Error.Code}: {res.Error.Message}");
+            return res;
+        }
+
+        var doc = res.Value;
+        var fullPath = Path.GetFullPath(path.Trim());
+        _currentProject = doc;
+        _currentProjectName = doc.Name;
+        _projectNotes = doc.Notes ?? string.Empty;
+        _currentProjectPath = fullPath;
+        _isProjectDirty = false;
+
+        if (!string.IsNullOrWhiteSpace(doc.SelectedTab) &&
+            doc.SelectedTab is "CDMA" or "3G4G" or "SAMSUNG" or "LG" or "ADB" or "Settings" or "Info")
+        {
+            ActivePage = doc.SelectedTab;
+        }
+
+        if (doc.BaudRate is int b && SerialDiagnosticsService.IsSupportedBaudRate(b))
+            SerialBaudRate = b;
+
+        Raise(nameof(CurrentProject));
+        Raise(nameof(CurrentProjectName));
+        Raise(nameof(ProjectNotes));
+        Raise(nameof(CurrentProjectPath));
+        Raise(nameof(IsProjectDirty));
+        Raise(nameof(WindowTitle));
+
+        _config.AddRecentProject(fullPath);
+        RefreshRecentProjects();
+
+        StatusMessage = $"Opened project: {doc.Name} ({Path.GetFileName(fullPath)})";
+        AppendConsole($"> Opened project '{doc.Name}' from {fullPath} (v{doc.FormatVersion}).", "#4BE07C");
+        _logger.Info("Project", $"Opened project '{doc.Name}'.", fullPath);
+        return OperationResult<HqProjectDocument>.Ok(doc);
+    }
+
+    public OperationResult<string> SaveProject()
+    {
+        if (string.IsNullOrWhiteSpace(_currentProjectPath))
+            return OperationResult<string>.Fail("PROJ_PATH_REQUIRED", "No project file path set. Use Save Project As to choose a .hqproj location.");
+
+        return SaveProjectAs(_currentProjectPath);
+    }
+
+    public OperationResult<string> SaveProjectAs(string path)
+    {
+        var pathCheck = ProjectFileFormat.ValidatePath(path, mustExist: false);
+        if (!pathCheck.IsSuccess)
+        {
+            var errMsg = $"ERROR [{pathCheck.Error!.Code}]: {pathCheck.Error.Message}";
+            StatusMessage = errMsg;
+            AppendConsole($"> {errMsg}", "#F87171");
+            _logger.Error("Project", "Invalid project save path.", $"{path} | {pathCheck.Error.Code}: {pathCheck.Error.Message}");
+            return pathCheck;
+        }
+
+        var refs = new List<string>();
+        if (_currentProject?.ReferencedPaths is not null)
+            refs.AddRange(_currentProject.ReferencedPaths);
+        if (!string.IsNullOrWhiteSpace(ApkPath) && !refs.Contains(ApkPath, StringComparer.OrdinalIgnoreCase))
+            refs.Add(ApkPath);
+
+        var nameToSave = string.IsNullOrWhiteSpace(_currentProjectName)
+            ? Path.GetFileNameWithoutExtension(pathCheck.Value!)
+            : _currentProjectName.Trim();
+
+        var doc = new HqProjectDocument(
+            ProjectFileFormat.CurrentFormatVersion,
+            string.IsNullOrWhiteSpace(nameToSave) ? "Untitled Project" : nameToSave,
+            _currentProject?.CreatedBy ?? AppMetadata.DeveloperName,
+            DateTimeOffset.UtcNow,
+            _projectNotes,
+            refs,
+            ActivePage,
+            SelectedDevice?.Id,
+            SerialBaudRate);
+
+        var res = ProjectFileFormat.SaveSafe(pathCheck.Value!, doc);
+        if (!res.IsSuccess)
+        {
+            var errMsg = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+            StatusMessage = errMsg;
+            AppendConsole($"> {errMsg}", "#F87171");
+            _logger.Error("Project", "Failed to save project.", $"{path} | {res.Error.Code}: {res.Error.Message}");
+            return res;
+        }
+
+        _currentProject = doc;
+        _currentProjectName = doc.Name;
+        _currentProjectPath = res.Value!;
+        _isProjectDirty = false;
+        Raise(nameof(CurrentProject));
+        Raise(nameof(CurrentProjectName));
+        Raise(nameof(CurrentProjectPath));
+        Raise(nameof(IsProjectDirty));
+        Raise(nameof(WindowTitle));
+
+        _config.AddRecentProject(res.Value!);
+        RefreshRecentProjects();
+
+        StatusMessage = $"Project saved: {Path.GetFileName(res.Value!)}";
+        AppendConsole($"> Project '{doc.Name}' saved atomically to {res.Value!}.", "#4BE07C");
+        _logger.Info("Project", $"Saved project '{doc.Name}'.", res.Value!);
+        return res;
+    }
+
+    public OperationResult<HqProjectDocument> OpenRecentProject(string path)
+    {
+        var res = OpenProject(path);
+        if (!res.IsSuccess && res.Error?.Code == "PROJ_NOT_FOUND")
+        {
+            _config.RemoveRecentProject(path);
+            RefreshRecentProjects();
+            AppendConsole($"> Removed missing file from Recent Projects: {path}", "#FBBF24");
+        }
+        return res;
+    }
+
+    public void ClearRecentProjects()
+    {
+        _config.ClearRecentProjects();
+        RefreshRecentProjects();
+        StatusMessage = "Recent projects list cleared.";
+        AppendConsole("> Recent projects list cleared.", "#9CA3AF");
+    }
+
+    private void MarkProjectDirty()
+    {
+        if (_currentProject is not null && !_isProjectDirty)
+        {
+            _isProjectDirty = true;
+            Raise(nameof(IsProjectDirty));
+            Raise(nameof(WindowTitle));
+        }
+    }
+
+    private void RefreshRecentProjects()
+    {
+        RecentProjects.Clear();
+        foreach (var p in _config.Current.RecentProjects)
+            RecentProjects.Add(p);
     }
 
     private void ClearConsole()

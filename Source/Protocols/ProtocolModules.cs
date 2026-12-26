@@ -260,25 +260,197 @@ public sealed record HqProjectDocument(
     string CreatedBy,
     DateTimeOffset SavedAtUtc,
     string? Notes,
-    IReadOnlyList<string> ReferencedPaths);
+    IReadOnlyList<string> ReferencedPaths,
+    string? SelectedTab = null,
+    string? TargetPort = null,
+    int? BaudRate = null);
 
 public static class ProjectFileFormat
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    public const int CurrentFormatVersion = 1;
+    public const long MaxProjectFileBytes = 5L * 1024 * 1024;
+    public const int MaxProjectNameLength = 128;
+    public const int MaxNotesLength = 64 * 1024;
+    public const int MaxReferencedPaths = 200;
+
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions ReadOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Disallow,
+        MaxDepth = 16
+    };
+
+    public static HqProjectDocument CreateNew(
+        string name,
+        string? notes = null,
+        IReadOnlyList<string>? referencedPaths = null,
+        string? selectedTab = "CDMA",
+        string? targetPort = null,
+        int? baudRate = null)
+        => new(
+            CurrentFormatVersion,
+            string.IsNullOrWhiteSpace(name) ? "Untitled Project" : name.Trim(),
+            AppMetadata.DeveloperName,
+            DateTimeOffset.UtcNow,
+            notes,
+            referencedPaths ?? Array.Empty<string>(),
+            selectedTab,
+            targetPort,
+            baudRate);
+
+    public static OperationResult<string> ValidatePath(string? path, bool mustExist)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
+            return OperationResult<string>.Fail("PROJ_INVALID_PATH", "Project file path cannot be empty or contain null characters.");
+
+        string full;
+        try
+        {
+            full = Path.GetFullPath(path.Trim());
+        }
+        catch (Exception ex)
+        {
+            return OperationResult<string>.Fail("PROJ_INVALID_PATH", "Project file path is invalid.", ex.Message, ex);
+        }
+
+        if (!string.Equals(Path.GetExtension(full), AppMetadata.ProjectFileExtension, StringComparison.OrdinalIgnoreCase))
+            return OperationResult<string>.Fail("PROJ_EXTENSION", $"Project file must use the {AppMetadata.ProjectFileExtension} extension.");
+
+        if (Directory.Exists(full))
+            return OperationResult<string>.Fail("PROJ_IS_DIRECTORY", "Selected project path is a directory, not a file.");
+
+        if (mustExist && !File.Exists(full))
+            return OperationResult<string>.Fail("PROJ_NOT_FOUND", "Project file not found or inaccessible.");
+
+        return OperationResult<string>.Ok(full);
+    }
+
+    public static OperationResult<HqProjectDocument> ValidateAndNormalize(HqProjectDocument? doc)
+    {
+        if (doc is null)
+            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project document is empty or invalid.");
+
+        if (doc.FormatVersion < 0)
+            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_VERSION", $"Invalid project format version: {doc.FormatVersion}.");
+
+        if (doc.FormatVersion > CurrentFormatVersion)
+            return OperationResult<HqProjectDocument>.Fail(
+                "PROJ_UNSUPPORTED_VERSION",
+                $"Project format version {doc.FormatVersion} is newer than supported version {CurrentFormatVersion}. Update H-QCDMA to open this file.");
+
+        if (string.IsNullOrWhiteSpace(doc.Name))
+            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_NAME", "Project name cannot be empty.");
+
+        var trimmedName = doc.Name.Trim();
+        if (trimmedName.Length > MaxProjectNameLength || trimmedName.Any(char.IsControl))
+            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_NAME", $"Project name must be 1–{MaxProjectNameLength} printable characters.");
+
+        if (doc.Notes is not null && doc.Notes.Length > MaxNotesLength)
+            return OperationResult<HqProjectDocument>.Fail("PROJ_NOTES_TOO_LARGE", $"Project notes exceed {MaxNotesLength} characters.");
+
+        var refs = doc.ReferencedPaths ?? Array.Empty<string>();
+        if (refs.Count > MaxReferencedPaths)
+            return OperationResult<HqProjectDocument>.Fail("PROJ_TOO_MANY_REFS", $"Project references exceed the maximum allowed limit ({MaxReferencedPaths}).");
+
+        var cleanRefs = new List<string>(refs.Count);
+        foreach (var r in refs)
+        {
+            if (r is null) continue;
+            if (r.Contains('\0'))
+                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_REF", "Project contains an invalid referenced path (null byte).");
+            var t = r.Trim();
+            if (t.Length > 0) cleanRefs.Add(t);
+        }
+
+        // Backward compatibility: migrate legacy v0 documents (missing or 0 formatVersion) to CurrentFormatVersion.
+        var migrated = doc with
+        {
+            FormatVersion = CurrentFormatVersion,
+            Name = trimmedName,
+            CreatedBy = string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Unknown" : doc.CreatedBy.Trim(),
+            SavedAtUtc = doc.SavedAtUtc == default ? DateTimeOffset.UtcNow : doc.SavedAtUtc,
+            ReferencedPaths = cleanRefs
+        };
+
+        return OperationResult<HqProjectDocument>.Ok(migrated);
+    }
 
     public static void Save(string path, HqProjectDocument doc)
-        => PathSafety.AtomicWriteAllText(path, JsonSerializer.Serialize(doc, JsonOptions));
+    {
+        var res = SaveSafe(path, doc);
+        if (!res.IsSuccess)
+            throw new IOException($"{res.Error!.Code}: {res.Error.Message}", res.Error.Exception);
+    }
+
+    public static OperationResult<string> SaveSafe(string path, HqProjectDocument doc)
+    {
+        var pathCheck = ValidatePath(path, mustExist: false);
+        if (!pathCheck.IsSuccess)
+            return OperationResult<string>.Fail(pathCheck.Error!.Code, pathCheck.Error.Message, pathCheck.Error.Detail, pathCheck.Error.Exception);
+
+        var docCheck = ValidateAndNormalize(doc with { SavedAtUtc = DateTimeOffset.UtcNow });
+        if (!docCheck.IsSuccess)
+            return OperationResult<string>.Fail(docCheck.Error!.Code, docCheck.Error.Message);
+
+        try
+        {
+            var json = JsonSerializer.Serialize(docCheck.Value!, WriteOptions);
+            PathSafety.AtomicWriteAllText(pathCheck.Value!, json);
+            return OperationResult<string>.Ok(pathCheck.Value!);
+        }
+        catch (Exception ex)
+        {
+            return OperationResult<string>.Fail("PROJ_SAVE_FAILED", $"Failed to save project file: {ex.Message}", ex.Message, ex);
+        }
+    }
 
     public static OperationResult<HqProjectDocument> Load(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-            return OperationResult<HqProjectDocument>.Fail("PROJ_NOT_FOUND", "Project file not found.");
+        var pathCheck = ValidatePath(path, mustExist: true);
+        if (!pathCheck.IsSuccess)
+            return OperationResult<HqProjectDocument>.Fail(pathCheck.Error!.Code, pathCheck.Error.Message, pathCheck.Error.Detail, pathCheck.Error.Exception);
+
+        var fullPath = pathCheck.Value!;
         try
         {
-            var doc = JsonSerializer.Deserialize<HqProjectDocument>(File.ReadAllText(path), JsonOptions);
-            return doc is null
-                ? OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file is empty or invalid.")
-                : OperationResult<HqProjectDocument>.Ok(doc);
+            var fi = new FileInfo(fullPath);
+            if (fi.Length == 0)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_EMPTY", "Project file is empty.");
+            if (fi.Length > MaxProjectFileBytes)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_TOO_LARGE", $"Project file exceeds maximum safe size ({MaxProjectFileBytes / (1024 * 1024)} MB).");
+
+            var raw = File.ReadAllText(fullPath);
+            if (string.IsNullOrWhiteSpace(raw) || raw.Contains('\0'))
+                return OperationResult<HqProjectDocument>.Fail("PROJ_CORRUPT", "Project file is corrupt or not valid UTF-8 JSON.");
+
+            using var jsonDoc = JsonDocument.Parse(raw, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Disallow,
+                MaxDepth = 16
+            });
+            if (jsonDoc.RootElement.ValueKind != JsonValueKind.Object)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file root must be a JSON object.");
+
+            // Legacy v0 compatibility: accept "projectName" alias when "name" is absent
+            var root = jsonDoc.RootElement;
+            bool hasName = root.TryGetProperty("name", out _) || root.TryGetProperty("Name", out _);
+            bool hasLegacyName = root.TryGetProperty("projectName", out var legacyNameEl) || root.TryGetProperty("ProjectName", out legacyNameEl);
+            if (!hasName && !hasLegacyName)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file is missing required 'name' field.");
+
+            var doc = JsonSerializer.Deserialize<HqProjectDocument>(raw, ReadOptions);
+            if (doc is null)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file deserialized to null.");
+
+            if (!hasName && hasLegacyName && legacyNameEl.ValueKind == JsonValueKind.String)
+                doc = doc with { Name = legacyNameEl.GetString() ?? string.Empty };
+
+            return ValidateAndNormalize(doc);
+        }
+        catch (JsonException ex)
+        {
+            return OperationResult<HqProjectDocument>.Fail("PROJ_CORRUPT", "Project file contains malformed JSON.", ex.Message, ex);
         }
         catch (Exception ex)
         {

@@ -147,5 +147,24 @@
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="MinHeight" Value="26"/>
     </Style>
+
+    <!-- Compact classic titlebar File menu -->
+    <Style Selector="Menu.qmenu">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#D6DCE0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Menu.qmenu > MenuItem">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+      <Setter Property="Padding" Value="8,3"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Menu.qmenu > MenuItem:pointerover">
+      <Setter Property="Background" Value="#3E4448"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
   </Application.Styles>
 </Application>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace HQcdma.Logging;
 
@@ -30,10 +31,17 @@ public interface IAppLogger
 }
 
 /// <summary>
-/// Thread-safe structured logger with bounded in-memory ring buffer and daily JSONL file sink.
+/// Thread-safe structured logger with bounded in-memory ring buffer, daily JSONL file sink,
+/// and basic redaction of accidental credential/token values.
 /// </summary>
-public sealed class StructuredLogger : IAppLogger
+public sealed partial class StructuredLogger : IAppLogger
 {
+    [GeneratedRegex(@"(?i)(password|passwd|pwd|secret|token|api[_-]?key|spc)\s*[:=]\s*[^\s,;""']+", RegexOptions.Compiled)]
+    private static partial Regex SecretPairRegex();
+
+    [GeneratedRegex(@"(?i)bearer\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.Compiled)]
+    private static partial Regex BearerRegex();
+
     private readonly Queue<LogEntry> _buffer = new();
     private readonly object _gate = new();
     private readonly int _maxEntries;
@@ -51,6 +59,13 @@ public sealed class StructuredLogger : IAppLogger
         }
     }
 
+    public static string RedactSensitive(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        var s = SecretPairRegex().Replace(text, "$1=[REDACTED]");
+        return BearerRegex().Replace(s, "Bearer [REDACTED]");
+    }
+
     public IReadOnlyList<LogEntry> GetEntries()
     {
         lock (_gate)
@@ -65,8 +80,8 @@ public sealed class StructuredLogger : IAppLogger
             DateTimeOffset.UtcNow,
             level,
             string.IsNullOrWhiteSpace(category) ? "General" : category.Trim(),
-            message ?? string.Empty,
-            details);
+            RedactSensitive(message),
+            details is null ? null : RedactSensitive(details));
 
         lock (_gate)
         {

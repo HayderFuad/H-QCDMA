@@ -79,6 +79,9 @@ public sealed class ProcessRunner : IProcessRunner
             }
             catch { /* ignore kill errors */ }
 
+            _ = stdoutTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            _ = stderrTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+
             bool timedOut = !ct.IsCancellationRequested;
             return new CommandExecutionResult(-1, string.Empty, timedOut ? "Process timed out." : "Process canceled.", timedOut, sw.ElapsedMilliseconds);
         }
@@ -179,8 +182,20 @@ public sealed class AdbTransport : IDeviceTransport
             return OperationResult<DeviceInfo>.Fail(serialCheck.Error!.Code, serialCheck.Error.Message);
 
         var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "shell", "getprop" }, _timeout, ct).ConfigureAwait(false);
-        if (res.TimedOut || res.ExitCode != 0)
-            return OperationResult<DeviceInfo>.Fail("ADB_GETPROP_FAILED", "Unable to read authorized device properties.", res.StdErr);
+        if (res.TimedOut)
+            return OperationResult<DeviceInfo>.Fail("ADB_TIMEOUT", "Reading device properties timed out.");
+        if (res.ExitCode != 0)
+        {
+            var errText = $"{res.StdErr} {res.StdOut}".Trim();
+            var lower = errText.ToLowerInvariant();
+            if (lower.Contains("unauthorized"))
+                return OperationResult<DeviceInfo>.Fail("DEVICE_UNAUTHORIZED", "Device is unauthorized. Accept the USB debugging prompt on the device.", errText);
+            if (lower.Contains("offline"))
+                return OperationResult<DeviceInfo>.Fail("DEVICE_OFFLINE", "Device went offline during operation. Reconnect USB cable and retry.", errText);
+            if (lower.Contains("not found") || lower.Contains("no devices") || lower.Contains("closed"))
+                return OperationResult<DeviceInfo>.Fail("DEVICE_DISCONNECTED", "Device disconnected while reading properties.", errText);
+            return OperationResult<DeviceInfo>.Fail("ADB_GETPROP_FAILED", "Unable to read authorized device properties.", errText);
+        }
 
         var props = _parser.ParseGetPropOutput(res.StdOut);
         props.TryGetValue("ro.product.manufacturer", out var mfg);

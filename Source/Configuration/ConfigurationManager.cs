@@ -24,6 +24,7 @@ public sealed class AppSettings
     public bool ExplicitTestModeEnabled { get; set; } = false;
     public int MaxHistoryEntries { get; set; } = 500;
     public double UiFontSize { get; set; } = 13.0;
+    public List<string> RecentProjects { get; set; } = new();
     public DateTimeOffset LastUpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -205,12 +206,80 @@ public sealed class ConfigurationManager
         return OperationResult.Ok();
     }
 
+    public const int MaxRecentProjects = 10;
+
+    public OperationResult AddRecentProject(string projectPath)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || projectPath.Contains('\0'))
+            return OperationResult.Fail("PROJ_INVALID_PATH", "Project path cannot be empty.");
+
+        lock (_gate)
+        {
+            var full = Path.GetFullPath(projectPath.Trim());
+            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var list = NormalizeRecentProjects(Current.RecentProjects);
+            list.RemoveAll(p => string.Equals(p, full, cmp));
+            list.Insert(0, full);
+            if (list.Count > MaxRecentProjects)
+                list.RemoveRange(MaxRecentProjects, list.Count - MaxRecentProjects);
+            Current.RecentProjects = list;
+            return Save(Current);
+        }
+    }
+
+    public OperationResult RemoveRecentProject(string projectPath)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath))
+            return OperationResult.Ok();
+
+        lock (_gate)
+        {
+            var full = Path.GetFullPath(projectPath.Trim());
+            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var list = NormalizeRecentProjects(Current.RecentProjects);
+            list.RemoveAll(p => string.Equals(p, full, cmp) || string.Equals(p, projectPath.Trim(), cmp));
+            Current.RecentProjects = list;
+            return Save(Current);
+        }
+    }
+
+    public OperationResult ClearRecentProjects()
+    {
+        lock (_gate)
+        {
+            Current.RecentProjects = new List<string>();
+            return Save(Current);
+        }
+    }
+
+    private static List<string> NormalizeRecentProjects(IEnumerable<string>? paths)
+    {
+        var result = new List<string>();
+        if (paths is null) return result;
+        var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var raw in paths)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || raw.Contains('\0')) continue;
+            if (!raw.Trim().EndsWith(AppMetadata.ProjectFileExtension, StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                var full = Path.GetFullPath(raw.Trim());
+                if (seen.Add(full))
+                    result.Add(full);
+            }
+            catch { /* skip invalid entry */ }
+            if (result.Count >= MaxRecentProjects) break;
+        }
+        return result;
+    }
+
     private static void Migrate(AppSettings settings)
     {
         if (settings.SchemaVersion < AppMetadata.ConfigSchemaVersion)
         {
             settings.SchemaVersion = AppMetadata.ConfigSchemaVersion;
         }
+        settings.RecentProjects = NormalizeRecentProjects(settings.RecentProjects);
     }
 
     private AppSettings Normalize(AppSettings s)
@@ -228,6 +297,7 @@ public sealed class ConfigurationManager
             ExplicitTestModeEnabled = s.ExplicitTestModeEnabled,
             MaxHistoryEntries = Math.Clamp(s.MaxHistoryEntries, 10, 10000),
             UiFontSize = Math.Clamp(s.UiFontSize, 10.0, 20.0),
+            RecentProjects = NormalizeRecentProjects(s.RecentProjects),
             LastUpdatedUtc = DateTimeOffset.UtcNow
         };
     }

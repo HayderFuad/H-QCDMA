@@ -63,7 +63,13 @@ public static class PathSafety
 
     public static void AtomicWriteAllText(string targetPath, string contents)
     {
+        if (string.IsNullOrWhiteSpace(targetPath) || targetPath.Contains('\0'))
+            throw new ArgumentException("Target file path cannot be empty or contain null bytes.", nameof(targetPath));
+
         var full = Path.GetFullPath(targetPath);
+        if (Directory.Exists(full))
+            throw new IOException($"Target path is a directory: {full}");
+
         var dir = Path.GetDirectoryName(full);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
@@ -249,15 +255,26 @@ public static class ArchiveInspector
                     Directory.CreateDirectory(parent);
 
                 using var src = entry.Open();
-                using var dst = new FileStream(safePath, FileMode.Create, FileAccess.Write, FileShare.None);
-                var buffer = new byte[81920];
-                int read;
-                while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                bool exceeded = false;
+                using (var dst = new FileStream(safePath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    written += read;
-                    if (written > maxTotalUncompressedBytes)
-                        return OperationResult<int>.Fail("ZIP_BOMB_LIMIT", "Extracted stream exceeded maximum safe size.");
-                    dst.Write(buffer, 0, read);
+                    var buffer = new byte[81920];
+                    int read;
+                    while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        written += read;
+                        if (written > maxTotalUncompressedBytes)
+                        {
+                            exceeded = true;
+                            break;
+                        }
+                        dst.Write(buffer, 0, read);
+                    }
+                }
+                if (exceeded)
+                {
+                    try { File.Delete(safePath); } catch { /* ignore cleanup failure */ }
+                    return OperationResult<int>.Fail("ZIP_BOMB_LIMIT", "Extracted stream exceeded maximum safe size.");
                 }
                 extracted++;
             }

@@ -16,11 +16,24 @@
     <Border Grid.Row="0" Background="#2B2E31" BorderBrush="#9FA5A8" BorderThickness="0,0,0,1"
             PointerPressed="TitleBar_PointerPressed">
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,12,0">
-        <!-- Left: Logo bars + Title -->
+        <!-- Left: Logo bars + Title + Classic File Menu -->
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Border Width="3" Height="22" Background="#23A96E"/>
           <Border Width="3" Height="22" Background="#D6DCE0" Margin="-4,0,2,0"/>
-          <TextBlock Text="{Binding WindowTitle}" FontSize="20" FontWeight="Bold" Foreground="#F3F4F6" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding WindowTitle}" FontSize="19" FontWeight="Bold" Foreground="#F3F4F6" VerticalAlignment="Center"/>
+          <Menu Classes="qmenu" Margin="6,0,0,0">
+            <MenuItem Header="_File" Name="FileMenuItem">
+              <MenuItem Header="_New Project" Click="NewProject_Click" InputGesture="Ctrl+N"/>
+              <MenuItem Header="_Open Project..." Click="OpenProject_Click" InputGesture="Ctrl+O"/>
+              <Separator/>
+              <MenuItem Header="_Save Project" Click="SaveProject_Click" InputGesture="Ctrl+S"/>
+              <MenuItem Header="Save Project _As..." Click="SaveProjectAs_Click" InputGesture="Ctrl+Shift+S"/>
+              <Separator/>
+              <MenuItem Header="_Recent Projects" Name="RecentProjectsMenu" SubmenuOpened="RecentProjectsMenu_SubmenuOpened">
+                <MenuItem Header="(No recent projects)" IsEnabled="False"/>
+              </MenuItem>
+            </MenuItem>
+          </Menu>
         </StackPanel>
 
         <!-- Center: Custom H-QCDMA Branding + Hayder Fuad + Red Mode Badge -->

@@ -22,6 +22,7 @@ public sealed class DeviceManagerService
     private readonly IErrorHandler _errors;
     private readonly UsbDeviceScanner _usb;
 
+    private readonly object _stateGate = new();
     private List<DeviceInfo> _devices = new();
     private List<string> _lastDisconnectedIds = new();
     private DeviceInfo? _selectedDevice;
@@ -29,9 +30,18 @@ public sealed class DeviceManagerService
     public event EventHandler? DevicesChanged;
     public event EventHandler? HistoryChanged;
 
-    public IReadOnlyList<DeviceInfo> Devices => _devices.AsReadOnly();
-    public IReadOnlyList<string> LastDisconnectedIds => _lastDisconnectedIds.AsReadOnly();
-    public DeviceInfo? SelectedDevice => _selectedDevice;
+    public IReadOnlyList<DeviceInfo> Devices
+    {
+        get { lock (_stateGate) { return _devices.ToArray(); } }
+    }
+    public IReadOnlyList<string> LastDisconnectedIds
+    {
+        get { lock (_stateGate) { return _lastDisconnectedIds.ToArray(); } }
+    }
+    public DeviceInfo? SelectedDevice
+    {
+        get { lock (_stateGate) { return _selectedDevice; } }
+    }
     public bool IsTestModeActive => _config.Current.ExplicitTestModeEnabled;
     public string? ResolvedAdbPath => _adb.ResolveAdbExecutable();
 
@@ -74,98 +84,151 @@ public sealed class DeviceManagerService
     {
         var sw = Stopwatch.StartNew();
         RefreshTransportSettings();
-        var previousConnected = _devices
-            .Where(d => d.State == DeviceConnectionState.Connected && !d.IsSimulatedTestDevice)
-            .Select(d => d.Id)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        HashSet<string> previousConnected;
+        lock (_stateGate)
+        {
+            previousConnected = _devices
+                .Where(d => d.State == DeviceConnectionState.Connected && !d.IsSimulatedTestDevice)
+                .Select(d => d.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
 
         var discovered = new List<DeviceInfo>();
         var warnings = new List<string>();
 
-        var adbRes = await _adb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
-        if (adbRes.IsSuccess && adbRes.Value is not null)
-            discovered.AddRange(adbRes.Value);
-        else if (adbRes.Error is not null)
-            warnings.Add(adbRes.Error.Message);
-
-        var serialRes = await _serial.EnumerateDevicesAsync(ct).ConfigureAwait(false);
-        if (serialRes.IsSuccess && serialRes.Value is not null)
-            discovered.AddRange(serialRes.Value);
-        else if (serialRes.Error is not null)
-            warnings.Add(serialRes.Error.Message);
-
-        var usbRes = await _usb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
-        if (usbRes.IsSuccess && usbRes.Value is not null)
-            discovered.AddRange(usbRes.Value);
-        else if (usbRes.Error is not null && usbRes.Error.Code != "USB_SYSFS_UNAVAILABLE")
-            warnings.Add(usbRes.Error.Message);
-
-        if (_config.Current.ExplicitTestModeEnabled)
+        try
         {
-            var simRes = await _testTransport.EnumerateDevicesAsync(ct).ConfigureAwait(false);
-            if (simRes.IsSuccess && simRes.Value is not null)
-                discovered.AddRange(simRes.Value);
-            _logger.Warn("DeviceManager", "[TEST MODE] Simulated reference device included because Explicit Test Mode is enabled.");
+            var adbRes = await _adb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+            if (adbRes.IsSuccess && adbRes.Value is not null)
+                discovered.AddRange(adbRes.Value);
+            else if (adbRes.Error is not null)
+                warnings.Add(adbRes.Error.Message);
+
+            var serialRes = await _serial.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+            if (serialRes.IsSuccess && serialRes.Value is not null)
+                discovered.AddRange(serialRes.Value);
+            else if (serialRes.Error is not null)
+                warnings.Add(serialRes.Error.Message);
+
+            var usbRes = await _usb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+            if (usbRes.IsSuccess && usbRes.Value is not null)
+                discovered.AddRange(usbRes.Value);
+            else if (usbRes.Error is not null && usbRes.Error.Code != "USB_SYSFS_UNAVAILABLE")
+                warnings.Add(usbRes.Error.Message);
+
+            if (_config.Current.ExplicitTestModeEnabled)
+            {
+                var simRes = await _testTransport.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+                if (simRes.IsSuccess && simRes.Value is not null)
+                    discovered.AddRange(simRes.Value);
+                _logger.Warn("DeviceManager", "[TEST MODE] Simulated reference device included because Explicit Test Mode is enabled.");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return OperationResult<IReadOnlyList<DeviceInfo>>.Fail("CANCELED", "Device scan was canceled.");
         }
 
         var currentIds = discovered.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _lastDisconnectedIds = previousConnected.Where(id => !currentIds.Contains(id)).ToList();
-        foreach (var lostId in _lastDisconnectedIds)
+        var lostIds = previousConnected.Where(id => !currentIds.Contains(id)).ToList();
+        foreach (var lostId in lostIds)
             _logger.Warn("DeviceManager", $"Previously connected device disconnected: {lostId}");
 
-        _devices = discovered;
-        if (_selectedDevice is not null)
-            _selectedDevice = _devices.FirstOrDefault(d => d.Id == _selectedDevice.Id);
-        _selectedDevice ??= _devices.FirstOrDefault(d => d.Transport == DeviceTransportKind.Adb && d.State == DeviceConnectionState.Connected)
-            ?? _devices.FirstOrDefault(d => d.State == DeviceConnectionState.Connected)
-            ?? _devices.FirstOrDefault();
+        IReadOnlyList<DeviceInfo> snapshot;
+        lock (_stateGate)
+        {
+            _lastDisconnectedIds = lostIds;
+            _devices = discovered;
+            if (_selectedDevice is not null)
+                _selectedDevice = _devices.FirstOrDefault(d => string.Equals(d.Id, _selectedDevice.Id, StringComparison.OrdinalIgnoreCase));
+            _selectedDevice ??= _devices.FirstOrDefault(d => d.Transport == DeviceTransportKind.Adb && d.State == DeviceConnectionState.Connected)
+                ?? _devices.FirstOrDefault(d => d.State == DeviceConnectionState.Connected)
+                ?? _devices.FirstOrDefault();
+            snapshot = _devices.ToArray();
+        }
 
-        foreach (var d in _devices.Where(x => !x.IsSimulatedTestDevice))
+        foreach (var d in snapshot.Where(x => !x.IsSimulatedTestDevice))
         {
             _profiles.Upsert(new DeviceProfile(d.Id, d.DisplayName, d.Manufacturer, d.Model, null, d.ObservedAtUtc));
         }
 
         RecordOperation("ScanDevices", "All Transports", true,
             warnings.Count == 0
-                ? $"Found {_devices.Count} device/port item(s)." + (_lastDisconnectedIds.Count > 0 ? $" Disconnected: {string.Join(", ", _lastDisconnectedIds)}" : string.Empty)
-                : $"Found {_devices.Count} item(s) ({warnings.Count} warning(s): {string.Join("; ", warnings)})",
+                ? $"Found {snapshot.Count} device/port item(s)." + (lostIds.Count > 0 ? $" Disconnected: {string.Join(", ", lostIds)}" : string.Empty)
+                : $"Found {snapshot.Count} item(s) ({warnings.Count} warning(s): {string.Join("; ", warnings)})",
             sw.ElapsedMilliseconds, _config.Current.ExplicitTestModeEnabled);
 
         DevicesChanged?.Invoke(this, EventArgs.Empty);
-        return OperationResult<IReadOnlyList<DeviceInfo>>.Ok(_devices.AsReadOnly());
+        return OperationResult<IReadOnlyList<DeviceInfo>>.Ok(snapshot);
     }
 
     public async Task<OperationResult<DeviceInfo>> RefreshSelectedDeviceInfoAsync(CancellationToken ct = default)
     {
-        if (_selectedDevice is null)
+        DeviceInfo? target;
+        lock (_stateGate)
+        {
+            target = _selectedDevice;
+        }
+        if (target is null)
             return OperationResult<DeviceInfo>.Fail("NO_DEVICE_SELECTED", "Select a device first.");
 
         var sw = Stopwatch.StartNew();
-        OperationResult<DeviceInfo> res = _selectedDevice.Transport switch
+        OperationResult<DeviceInfo> res = target.Transport switch
         {
-            DeviceTransportKind.Adb => await _adb.ReadDeviceInfoAsync(_selectedDevice, ct).ConfigureAwait(false),
-            DeviceTransportKind.TestModeSimulated => await _testTransport.ReadDeviceInfoAsync(_selectedDevice, ct).ConfigureAwait(false),
-            _ => await _serial.ReadDeviceInfoAsync(_selectedDevice, ct).ConfigureAwait(false)
+            DeviceTransportKind.Adb => await _adb.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false),
+            DeviceTransportKind.TestModeSimulated => await _testTransport.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false),
+            _ => await _serial.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false)
         };
 
         if (res.IsSuccess && res.Value is not null)
         {
-            _selectedDevice = res.Value;
-            var idx = _devices.FindIndex(d => d.Id == _selectedDevice.Id);
-            if (idx >= 0) _devices[idx] = _selectedDevice;
+            var updated = res.Value;
+            lock (_stateGate)
+            {
+                _selectedDevice = updated;
+                var idx = _devices.FindIndex(d => string.Equals(d.Id, updated.Id, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) _devices[idx] = updated;
+            }
             DevicesChanged?.Invoke(this, EventArgs.Empty);
-            RecordOperation("ReadDeviceInfo", _selectedDevice.Id, true, $"Read info for {_selectedDevice.DisplayName}.", sw.ElapsedMilliseconds, _selectedDevice.IsSimulatedTestDevice);
+            RecordOperation("ReadDeviceInfo", updated.Id, true, $"Read info for {updated.DisplayName}.", sw.ElapsedMilliseconds, updated.IsSimulatedTestDevice);
             return res;
         }
 
-        _errors.Handle(res.Error!.Code, res.Error.Message, res.Error.Exception, res.Error.Detail);
-        RecordOperation("ReadDeviceInfo", _selectedDevice.Id, false, res.Error.Message, sw.ElapsedMilliseconds, _selectedDevice.IsSimulatedTestDevice, res.Error.Code);
+        // Reflect live connection loss immediately so the UI never displays stale Connected status.
+        var newState = res.Error!.Code switch
+        {
+            "DEVICE_DISCONNECTED" => DeviceConnectionState.Disconnected,
+            "DEVICE_OFFLINE" => DeviceConnectionState.Offline,
+            "DEVICE_UNAUTHORIZED" => DeviceConnectionState.Unauthorized,
+            _ => (DeviceConnectionState?)null
+        };
+        if (newState.HasValue)
+        {
+            lock (_stateGate)
+            {
+                var updated = target with { State = newState.Value, ObservedAtUtc = DateTimeOffset.UtcNow };
+                if (_selectedDevice is not null && string.Equals(_selectedDevice.Id, target.Id, StringComparison.OrdinalIgnoreCase))
+                    _selectedDevice = updated;
+                var idx = _devices.FindIndex(d => string.Equals(d.Id, target.Id, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) _devices[idx] = updated;
+                if (newState.Value == DeviceConnectionState.Disconnected && !_lastDisconnectedIds.Contains(target.Id, StringComparer.OrdinalIgnoreCase))
+                    _lastDisconnectedIds.Add(target.Id);
+            }
+            DevicesChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        _errors.Handle(res.Error.Code, res.Error.Message, res.Error.Exception, res.Error.Detail);
+        RecordOperation("ReadDeviceInfo", target.Id, false, res.Error.Message, sw.ElapsedMilliseconds, target.IsSimulatedTestDevice, res.Error.Code);
         return res;
     }
 
     public void SelectDevice(DeviceInfo? device)
     {
-        _selectedDevice = device;
+        lock (_stateGate)
+        {
+            _selectedDevice = device;
+        }
         DevicesChanged?.Invoke(this, EventArgs.Empty);
     }
 
