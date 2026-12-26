@@ -2,31 +2,150 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="HQcdma.UI.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <Color x:Key="SystemAccentColor">#23A96E</Color>
+    <Color x:Key="SystemAccentColorLight1">#29BE7C</Color>
+    <Color x:Key="SystemAccentColorDark1">#1D8E5D</Color>
+    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#23A96E"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#23A96E"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#36BA80"/>
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#23A96E"/>
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#23A96E"/>
+    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#23A96E"/>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
-    <Style Selector="Button.nav">
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Padding" Value="14,10"/>
-      <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="Background" Value="Transparent"/>
-    </Style>
-    <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2538BDF8"/>
-    </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#0284C7"/>
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="Padding" Value="16,9"/>
+
+    <!-- Classic QCDMA Tool flat dark utility tab buttons -->
+    <Style Selector="Button.qtab">
+      <Setter Property="Background" Value="#2F2F31"/>
+      <Setter Property="Foreground" Value="#D6DCE0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Padding" Value="13,9"/>
+      <Setter Property="FontSize" Value="12"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
-    <Style Selector="Border.card">
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="18"/>
+    <Style Selector="Button.qtab:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#3E4448"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.qtab.active">
+      <Setter Property="Background" Value="#23A96E"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.qtab.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28BC7B"/>
+    </Style>
+
+    <!-- Emerald green action buttons -->
+    <Style Selector="Button.qgreen">
+      <Setter Property="Background" Value="#23A96E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="#48C98F"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush" Value="#2694A3B8"/>
-      <Setter Property="Background" Value="#1494A3B8"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.qgreen:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#29BE7C"/>
+    </Style>
+    <Style Selector="Button.qgreen:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1D8E5D"/>
+    </Style>
+
+    <!-- Honest muted restricted / unavailable buttons -->
+    <Style Selector="Button.qrestricted">
+      <Setter Property="Background" Value="#343D39"/>
+      <Setter Property="Foreground" Value="#A7B0B5"/>
+      <Setter Property="BorderBrush" Value="#5C6B64"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.qrestricted:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#414B46"/>
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+    </Style>
+
+    <!-- Large bottom START button -->
+    <Style Selector="Button.qstart">
+      <Setter Property="Background" Value="#23A96E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="#48C98F"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.qstart:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28BE7C"/>
+    </Style>
+
+    <!-- Titlebar icon buttons -->
+    <Style Selector="Button.titlebtn">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.titlebtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#454A4F"/>
+    </Style>
+    <Style Selector="Button.titleclose">
+      <Setter Property="Background" Value="#D8322E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.titleclose:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#EF4444"/>
+    </Style>
+
+    <!-- Dark recessed inputs -->
+    <Style Selector="TextBox.qinput">
+      <Setter Property="Background" Value="#313233"/>
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+      <Setter Property="BorderBrush" Value="#63696E"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Padding" Value="6,4"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinHeight" Value="26"/>
+    </Style>
+    <Style Selector="ComboBox.qcombo">
+      <Setter Property="Background" Value="#313233"/>
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+      <Setter Property="BorderBrush" Value="#63696E"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinHeight" Value="26"/>
     </Style>
   </Application.Styles>
 </Application>

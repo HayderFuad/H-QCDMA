@@ -1,281 +1,604 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="HQcdma.UI.MainWindow"
-        Title="H-QCDMA v1.0.0 — Device Management &amp; Diagnostics"
+        Title="{Binding WindowTitle}"
         Icon="/Assets/hqcdma.ico"
-        Width="1180" Height="740"
-        MinWidth="900" MinHeight="600"
-        WindowStartupLocation="CenterScreen">
-  <Grid ColumnDefinitions="240,*">
-    <!-- Sidebar -->
-    <Border Grid.Column="0" Background="#1464748B" BorderBrush="#2694A3B8" BorderThickness="0,0,1,0" Padding="14">
-      <DockPanel LastChildFill="True">
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="4,6,4,20">
-          <Image Source="/Assets/hqcdma.png" Width="38" Height="38"/>
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding ProductName}" FontSize="18" FontWeight="Bold"/>
-            <TextBlock Text="v1.0.0 • Hayder Fuad" FontSize="11" Opacity="0.7"/>
-          </StackPanel>
+        Width="1115" Height="772"
+        MinWidth="960" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="#2E2F31">
+
+  <Grid RowDefinitions="54,Auto,*,32">
+    <!-- ==================== TOP TITLE BAR (54px) ==================== -->
+    <Border Grid.Row="0" Background="#2B2E31" BorderBrush="#9FA5A8" BorderThickness="0,0,0,1"
+            PointerPressed="TitleBar_PointerPressed">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,12,0">
+        <!-- Left: Logo bars + Title -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Width="3" Height="22" Background="#23A96E"/>
+          <Border Width="3" Height="22" Background="#D6DCE0" Margin="-4,0,2,0"/>
+          <TextBlock Text="{Binding WindowTitle}" FontSize="20" FontWeight="Bold" Foreground="#F3F4F6" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
-          <Button Classes="nav" Content="Toggle Dark / Light" Command="{Binding ToggleThemeCommand}"/>
-          <TextBlock Text="{Binding SystemStatusText}" FontSize="10" Opacity="0.65" TextWrapping="Wrap" Margin="8,0"/>
+        <!-- Center: Custom H-QCDMA Branding + Hayder Fuad + Red Mode Badge -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Image Source="/Assets/hqcdma.png" Width="34" Height="34"/>
+          <TextBlock Text="{Binding DeveloperName}" FontSize="15" FontWeight="SemiBold" Foreground="#E5E7EB" VerticalAlignment="Center"/>
+          <TextBlock Text="DIAG SUITE" FontSize="20" FontWeight="Bold" Foreground="#E50C0B" VerticalAlignment="Center" Margin="10,0,0,0"/>
         </StackPanel>
 
-        <ScrollViewer>
-          <StackPanel Spacing="4">
-            <Button Classes="nav" Content="Dashboard" Command="{Binding NavigateCommand}" CommandParameter="Dashboard"/>
-            <Button Classes="nav" Content="Devices &amp; Ports" Command="{Binding NavigateCommand}" CommandParameter="Devices"/>
-            <Button Classes="nav" Content="APK Installer" Command="{Binding NavigateCommand}" CommandParameter="Apk"/>
-            <Button Classes="nav" Content="Maintenance" Command="{Binding NavigateCommand}" CommandParameter="Maintenance"/>
-            <Button Classes="nav" Content="Archive Inspector" Command="{Binding NavigateCommand}" CommandParameter="Archive"/>
-            <Button Classes="nav" Content="Diagnostic Logs" Command="{Binding NavigateCommand}" CommandParameter="Logs"/>
-            <Button Classes="nav" Content="Operation History" Command="{Binding NavigateCommand}" CommandParameter="History"/>
-            <Button Classes="nav" Content="Settings" Command="{Binding NavigateCommand}" CommandParameter="Settings"/>
-            <Button Classes="nav" Content="About" Command="{Binding NavigateCommand}" CommandParameter="About"/>
-          </StackPanel>
-        </ScrollViewer>
-      </DockPanel>
+        <!-- Right: Minimize + Red Close -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="titlebtn" Content="—" Click="Minimize_Click" ToolTip.Tip="Minimize"/>
+          <Button Classes="titleclose" Content="×" Click="Close_Click" ToolTip.Tip="Close"/>
+        </StackPanel>
+      </Grid>
     </Border>
 
-    <!-- Main Content -->
-    <DockPanel Grid.Column="1" LastChildFill="True">
-      <!-- Explicit Test Mode Banner -->
-      <Border DockPanel.Dock="Top" IsVisible="{Binding IsTestModeBannerVisible}" Background="#D97706" Padding="14,8">
-        <TextBlock Text="TEST MODE ACTIVE — Simulated device entries are shown for software testing only. No real hardware is modified."
-                   Foreground="White" FontWeight="SemiBold" FontSize="12"/>
-      </Border>
+    <!-- ==================== EXPLICIT TEST MODE BANNER ==================== -->
+    <Border Grid.Row="1" IsVisible="{Binding IsTestModeBannerVisible}" Background="#B45309" Padding="14,4">
+      <TextBlock Text="TEST MODE ACTIVE — Simulated reference device enabled for software verification only. No real hardware is modified."
+                 Foreground="White" FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Center"/>
+    </Border>
 
-      <!-- Status Bar -->
-      <Border DockPanel.Dock="Bottom" BorderBrush="#2694A3B8" BorderThickness="0,1,0,0" Padding="16,8">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Text="{Binding AdbStatus}" FontSize="11" Opacity="0.7"/>
-          <TextBlock Text="{Binding StatusMessage}" FontSize="12"/>
-        </DockPanel>
-      </Border>
+    <!-- ==================== MAIN 2-COLUMN BODY ==================== -->
+    <Grid Grid.Row="2" Background="#36393C" ColumnDefinitions="548,14,*" Margin="14,8,14,8">
 
-      <ScrollViewer Padding="26">
-        <Grid>
-          <!-- Dashboard -->
-          <StackPanel IsVisible="{Binding IsDashboardPage}" Spacing="18">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Classes="primary" Content="Scan Devices &amp; Ports" Command="{Binding ScanDevicesCommand}"/>
-              <StackPanel>
-                <TextBlock Text="Dashboard" FontSize="26" FontWeight="Bold"/>
-                <TextBlock Text="Independent device management, verified ADB deployment, and maintenance." Opacity="0.7"/>
+      <!-- ============ LEFT COLUMN: TABS + PANEL ============ -->
+      <Grid Grid.Column="0" RowDefinitions="Auto,*">
+        <!-- Exact Original Horizontal Tab Strip -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="0" Margin="0,0,0,0">
+          <Button Classes="qtab" Classes.active="{Binding IsCdmaPage}" Content="CDMA" Command="{Binding NavigateCommand}" CommandParameter="CDMA"/>
+          <Button Classes="qtab" Classes.active="{Binding IsNet3g4gPage}" Content="3G / 4G" Command="{Binding NavigateCommand}" CommandParameter="3G4G"/>
+          <Button Classes="qtab" Classes.active="{Binding IsSamsungPage}" Content="SAMSUNG" Command="{Binding NavigateCommand}" CommandParameter="SAMSUNG"/>
+          <Button Classes="qtab" Classes.active="{Binding IsLgPage}" Content="LG" Command="{Binding NavigateCommand}" CommandParameter="LG"/>
+          <Button Classes="qtab" Classes.active="{Binding IsAdbPage}" Content="ADB" Command="{Binding NavigateCommand}" CommandParameter="ADB"/>
+          <Button Classes="qtab" Classes.active="{Binding IsSettingsPage}" Content="Settings" Command="{Binding NavigateCommand}" CommandParameter="Settings"/>
+          <Button Classes="qtab" Classes.active="{Binding IsInfoPage}" Content="Info" Command="{Binding NavigateCommand}" CommandParameter="Info"/>
+        </StackPanel>
+
+        <!-- Main Framed Left Workspace -->
+        <Border Grid.Row="1" Background="#404549" BorderBrush="#AAAFB1" BorderThickness="1" Padding="10">
+          <Grid>
+
+            <!-- ==================== TAB 1: CDMA (Exact Reference Layout) ==================== -->
+            <Grid IsVisible="{Binding IsCdmaPage}" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6">
+
+              <!-- TOOLS GroupBox -->
+              <Grid Grid.Row="0">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,7,0,0" Padding="7,11,7,6">
+                  <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,6,Auto">
+                    <!-- Sub-box: PWD/16 Digit -->
+                    <Grid Grid.Row="0" Grid.Column="0">
+                      <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,6,0,0" Padding="6,10,6,5">
+                        <StackPanel Spacing="5">
+                          <TextBox Classes="qinput" Text="{Binding PwdValue}" Watermark="FFFFFFFFFFFFFFFF" FontFamily="Consolas, DejaVu Sans Mono, monospace"/>
+                          <Grid ColumnDefinitions="*,6,86">
+                            <ComboBox Grid.Column="0" Classes="qcombo" ItemsSource="{Binding PwdPresets}" SelectedItem="{Binding PwdPreset}" HorizontalAlignment="Stretch"/>
+                            <Button Grid.Column="2" Classes="qrestricted" Content="PWD" Command="{Binding RestrictedActionCommand}" CommandParameter="PWD / 16-Digit NV Unlock"
+                                    ToolTip.Tip="Restricted / undocumented Qualcomm NV password operation."/>
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                      <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,0,0,0" Padding="4,0">
+                        <TextBlock Text="PWD/16 Digit" FontSize="11" Foreground="#F3F4F6"/>
+                      </Border>
+                    </Grid>
+
+                    <!-- Sub-box: Network Mode -->
+                    <Grid Grid.Row="0" Grid.Column="2">
+                      <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,6,0,0" Padding="6,10,6,5">
+                        <StackPanel Spacing="5">
+                          <ComboBox Classes="qcombo" ItemsSource="{Binding NetworkModes}" SelectedItem="{Binding NetworkMode}" HorizontalAlignment="Stretch"/>
+                          <Grid ColumnDefinitions="*,6,*">
+                            <Button Grid.Column="0" Classes="qrestricted" Content="Read" Command="{Binding RestrictedActionCommand}" CommandParameter="CDMA Network Mode Read"
+                                    ToolTip.Tip="Requires documented OEM NV/DIAG protocol."/>
+                            <Button Grid.Column="2" Classes="qrestricted" Content="Write" Command="{Binding RestrictedActionCommand}" CommandParameter="CDMA Network Mode Write"
+                                    ToolTip.Tip="Restricted / undocumented carrier configuration."/>
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                      <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,0,0,0" Padding="4,0">
+                        <TextBlock Text="Network Mode" FontSize="11" Foreground="#F3F4F6"/>
+                      </Border>
+                    </Grid>
+
+                    <!-- Sub-box: SPC -->
+                    <Grid Grid.Row="2" Grid.Column="0">
+                      <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,6,0,0" Padding="6,10,6,5">
+                        <StackPanel Spacing="5">
+                          <Grid ColumnDefinitions="54,5,*,5,56">
+                            <Button Grid.Column="0" Classes="qrestricted" Content="Send" Command="{Binding RestrictedActionCommand}" CommandParameter="SPC Send"
+                                    ToolTip.Tip="Security code / SPC bypass is excluded by policy."/>
+                            <TextBox Grid.Column="2" Classes="qinput" Text="{Binding SpcCode}" MaxLength="6" HorizontalContentAlignment="Center" FontFamily="Consolas, DejaVu Sans Mono, monospace"/>
+                            <Button Grid.Column="4" Classes="qrestricted" Content="Reset" Command="{Binding RestrictedActionCommand}" CommandParameter="SPC Reset"
+                                    ToolTip.Tip="Security code / SPC reset is excluded by policy."/>
+                          </Grid>
+                          <Grid ColumnDefinitions="54,5,*">
+                            <Button Grid.Column="0" Classes="qrestricted" Content="Read" Command="{Binding RestrictedActionCommand}" CommandParameter="SPC Read"
+                                    ToolTip.Tip="Security code / SPC read is excluded by policy."/>
+                            <ComboBox Grid.Column="2" Classes="qcombo" ItemsSource="{Binding SpcTargets}" SelectedItem="{Binding SpcTarget}" HorizontalAlignment="Stretch"/>
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                      <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,0,0,0" Padding="4,0">
+                        <TextBlock Text="SPC" FontSize="11" Foreground="#F3F4F6"/>
+                      </Border>
+                    </Grid>
+
+                    <!-- Sub-box: Modem Config -->
+                    <Grid Grid.Row="2" Grid.Column="2">
+                      <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,6,0,0" Padding="6,8,6,5">
+                        <Grid ColumnDefinitions="*,8,Auto">
+                          <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center">
+                            <Button Classes="qrestricted" Content="Backup" Command="{Binding RestrictedActionCommand}" CommandParameter="Modem Config Backup (QCN/NV)"
+                                    ToolTip.Tip="Undocumented QCN/NV backup protocol unavailable."/>
+                            <Button Classes="qrestricted" Content="Restore" Command="{Binding RestrictedActionCommand}" CommandParameter="Modem Config Restore (QCN/NV)"
+                                    ToolTip.Tip="Undocumented QCN/NV restore protocol unavailable."/>
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Spacing="0" VerticalAlignment="Center">
+                            <CheckBox IsChecked="{Binding IncludeImei}" Content="Include IMEI" FontSize="10.5" MinHeight="22" Padding="4,0" Foreground="#A7B0B5" IsEnabled="False"/>
+                            <CheckBox IsChecked="{Binding SpcPlusInfo}" Content="SPC + INFO" FontSize="10.5" MinHeight="22" Padding="4,0" Foreground="#A7B0B5" IsEnabled="False"/>
+                            <CheckBox IsChecked="{Binding SetOffline}" Content="Set Offline" FontSize="10.5" MinHeight="22" Padding="4,0" Foreground="#A7B0B5" IsEnabled="False"/>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                      <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,0,0,0" Padding="4,0">
+                        <TextBlock Text="Modem Config" FontSize="11" Foreground="#F3F4F6"/>
+                      </Border>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Tools" FontSize="11.5" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <!-- SERVICES GroupBox -->
+              <Grid Grid.Row="1">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,7,0,0" Padding="8,11,8,8">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <!-- Radio buttons -->
+                    <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                      <RadioButton GroupName="cdmaSvc" Content="Unlock CDMA (LG)" FontSize="11.5" MinHeight="26" Foreground="#B7BFC4" IsEnabled="False"/>
+                      <RadioButton GroupName="cdmaSvc" Content="Unlock CDMA (New LG)" FontSize="11.5" MinHeight="26" Foreground="#B7BFC4" IsEnabled="False"/>
+                      <RadioButton GroupName="cdmaSvc" Content="Unlock China Telecomm" FontSize="11.5" MinHeight="26" Foreground="#B7BFC4" IsEnabled="False"/>
+                      <RadioButton GroupName="cdmaSvc" Content="Unlock CDMA Mode (All)" FontSize="11.5" MinHeight="26" Foreground="#F3F4F6" IsChecked="True"/>
+                    </StackPanel>
+
+                    <!-- Middle column -->
+                    <StackPanel Grid.Column="1" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0">
+                      <RadioButton GroupName="cdmaSvc" Content="Fix Baseband" FontSize="11.5" MinHeight="26" Foreground="#B7BFC4" IsEnabled="False"/>
+                      <RadioButton GroupName="cdmaSvc" Content="Fix Replace SIM" FontSize="11.5" MinHeight="26" Foreground="#B7BFC4" IsEnabled="False"/>
+                      <Border BorderBrush="#AAAFB1" BorderThickness="1" Padding="5,2">
+                        <CheckBox IsChecked="{Binding ErsPolicyman}" Content="Ers Policyman" FontSize="11" MinHeight="24" Foreground="#B7BFC4" IsEnabled="False"/>
+                      </Border>
+                    </StackPanel>
+
+                    <!-- Right toggle switches -->
+                    <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ToggleSwitch IsChecked="{Binding ToggleCdmaLte}" OnContent="ON" OffContent="OFF" FontSize="10.5" MinHeight="26" IsEnabled="False"/>
+                        <TextBlock Text="&lt;- CDMA_LTE" FontSize="10.5" Foreground="#D6DCE0" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ToggleSwitch IsChecked="{Binding Toggle3gData}" OnContent="ON" OffContent="OFF" FontSize="10.5" MinHeight="26" IsEnabled="False"/>
+                        <TextBlock Text="&lt;- 3G Data" FontSize="10.5" Foreground="#D6DCE0" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ToggleSwitch IsChecked="{Binding ToggleAutoReboot}" OnContent="ON" OffContent="OFF" FontSize="10.5" MinHeight="26" IsEnabled="False"/>
+                        <TextBlock Text="&lt;- Auto Reboot" FontSize="10.5" Foreground="#D6DCE0" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Services (Restricted — OEM Protocol Req.)" FontSize="11.5" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <!-- DATA GroupBox -->
+              <Grid Grid.Row="2">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,7,0,0" Padding="8,11,8,7">
+                  <Grid ColumnDefinitions="*,8,*,8,150">
+                    <Button Grid.Column="0" Classes="qrestricted" Content="Write 3G Settings" Height="46" Command="{Binding RestrictedActionCommand}" CommandParameter="Write 3G Settings"/>
+                    <Button Grid.Column="2" Classes="qrestricted" Content="Enable 4G LTE" Height="46" Command="{Binding RestrictedActionCommand}" CommandParameter="Enable 4G LTE"/>
+                    <StackPanel Grid.Column="4" Spacing="4">
+                      <ComboBox Classes="qcombo" ItemsSource="{Binding SwitchModes}" SelectedItem="{Binding SwitchMode}" HorizontalAlignment="Stretch"/>
+                      <Button Classes="qrestricted" Content="Switch" Command="{Binding RestrictedActionCommand}" CommandParameter="Mode Switch"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Data" FontSize="11.5" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <!-- LARGE BOTTOM START BUTTON (Runs Real Safe Port Scan / Probe!) -->
+              <StackPanel Grid.Row="3" VerticalAlignment="Bottom" Spacing="5">
+                <TextBlock Text="Restricted carrier/NV/SPC actions are disabled (never simulated). START runs real COM/ADB scan &amp; probe."
+                           FontSize="10" Foreground="#FBBF24" TextWrapping="Wrap"/>
+                <Button Classes="qstart" Content="START" Height="74" Command="{Binding StartActiveTabCommand}"/>
               </StackPanel>
-            </DockPanel>
+            </Grid>
 
-            <UniformGrid Columns="3" Rows="1">
-              <Border Classes="card" Margin="0,0,10,0">
-                <StackPanel Spacing="6">
-                  <TextBlock Text="Application Version" FontSize="12" Opacity="0.7"/>
-                  <TextBlock Text="{Binding ProductVersion}" FontSize="22" FontWeight="Bold"/>
-                  <TextBlock Text="{Binding DeveloperName}" FontSize="11" Opacity="0.65"/>
-                </StackPanel>
-              </Border>
-              <Border Classes="card" Margin="5,0,5,0">
-                <StackPanel Spacing="6">
-                  <TextBlock Text="Connection Status" FontSize="12" Opacity="0.7"/>
-                  <TextBlock Text="{Binding ConnectionSummary}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                  <TextBlock Text="{Binding SelectedModelText}" FontSize="12" Opacity="0.75"/>
-                </StackPanel>
-              </Border>
-              <Border Classes="card" Margin="10,0,0,0">
-                <StackPanel Spacing="6">
-                  <TextBlock Text="Device Identifier" FontSize="12" Opacity="0.7"/>
-                  <TextBlock Text="{Binding SelectedIdText}" FontSize="16" FontWeight="SemiBold"/>
-                  <TextBlock Text="{Binding SystemStatusText}" FontSize="11" Opacity="0.7"/>
-                </StackPanel>
-              </Border>
-            </UniformGrid>
+            <!-- ==================== TAB 2: 3G / 4G (Real Serial + Network Diagnostics) ==================== -->
+            <Grid IsVisible="{Binding IsNet3g4gPage}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+              <Grid Grid.Row="0">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="Auto,10,*">
+                      <TextBlock Grid.Column="0" Text="Baud Rate:" VerticalAlignment="Center" Foreground="#E5E7EB"/>
+                      <ComboBox Grid.Column="2" Classes="qcombo" ItemsSource="{Binding BaudRates}" SelectedItem="{Binding SerialBaudRate}" HorizontalAlignment="Left" Width="160"/>
+                    </Grid>
+                    <CheckBox IsChecked="{Binding QueryAtiOnProbe}" Content="Send standard read-only 'ATI' modem identification query on probe" Foreground="#E5E7EB" FontSize="12"/>
+                    <Button Classes="qgreen" Content="Probe Selected Serial / COM Port" Command="{Binding ProbeSerialCommand}" HorizontalAlignment="Left" Width="260"/>
+                  </StackPanel>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Serial / Modem Diagnostics (Real)" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
 
-            <Border Classes="card">
-              <StackPanel Spacing="8">
-                <TextBlock Text="Supported Verified Operations" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="• Real ADB device enumeration &amp; state tracking (device / unauthorized / offline)" FontSize="13"/>
-                <TextBlock Text="• Authorized read-only device property inspection (getprop)" FontSize="13"/>
-                <TextBlock Text="• Validated APK installation with timeout &amp; clear error reporting" FontSize="13"/>
-                <TextBlock Text="• Serial / COM port enumeration (System.IO.Ports)" FontSize="13"/>
-                <TextBlock Text="• Downloads directory SHA-256 verification &amp; confirmed cleanup" FontSize="13"/>
-                <TextBlock Text="• Safe ZIP archive inspection (Zip-Slip &amp; bomb guard)" FontSize="13"/>
+              <Grid Grid.Row="1">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                  <TextBlock Text="{Binding HostNetworkSummary}" FontFamily="Consolas, DejaVu Sans Mono, monospace" FontSize="12" Foreground="#56D4E8" TextWrapping="Wrap"/>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Active Host Network Interfaces" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <Grid Grid.Row="2" VerticalAlignment="Top">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,14,10,10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Proprietary NV band lock / LTE carrier patch / VoLTE MagiskHide modules are unavailable and excluded by policy."
+                               FontSize="12" Foreground="#FBBF24" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,8,*">
+                      <Button Grid.Column="0" Classes="qrestricted" Content="Band Lock (OEM Req.)" Command="{Binding RestrictedActionCommand}" CommandParameter="3G/4G Band Lock"/>
+                      <Button Grid.Column="2" Classes="qrestricted" Content="Carrier MBN Patch (Excluded)" Command="{Binding RestrictedActionCommand}" CommandParameter="Carrier MBN Patch"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Restricted Operations" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <Button Grid.Row="3" Classes="qstart" Content="START" Height="78" Command="{Binding StartActiveTabCommand}"/>
+            </Grid>
+
+            <!-- ==================== TAB 3: SAMSUNG ==================== -->
+            <Grid IsVisible="{Binding IsSamsungPage}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+              <Grid Grid.Row="0">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                  <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding ConnectionSummary}" Foreground="#56D4E8" FontWeight="SemiBold"/>
+                    <Grid ColumnDefinitions="*,8,*">
+                      <Button Grid.Column="0" Classes="qgreen" Content="Scan Devices" Command="{Binding ScanDevicesCommand}"/>
+                      <Button Grid.Column="2" Classes="qgreen" Content="Read ADB Info (getprop)" Command="{Binding RefreshInfoCommand}"/>
+                    </Grid>
+                    <CheckBox IsChecked="{Binding RebootConfirmed}" Content="Confirm reboot of authorized ADB device" Foreground="#E5E7EB" FontSize="12"/>
+                    <Button Classes="qgreen" Content="Reboot Authorized Device" Command="{Binding RebootDeviceCommand}" HorizontalAlignment="Left" Width="220"/>
+                  </StackPanel>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Samsung — Authorized ADB Diagnostics" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <Grid Grid.Row="1">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Original V2.3.2 screenshot did not include this tab interior. Undocumented Samsung Odin/CSC/KG/carrier bypass features are excluded."
+                               FontSize="12" Foreground="#FBBF24" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,8,*">
+                      <Button Grid.Column="0" Classes="qrestricted" Content="KG / Lock Bypass (Excluded)" Command="{Binding RestrictedActionCommand}" CommandParameter="Samsung KG Bypass"/>
+                      <Button Grid.Column="2" Classes="qrestricted" Content="CSC / Carrier Unlock (Excluded)" Command="{Binding RestrictedActionCommand}" CommandParameter="Samsung Carrier Unlock"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Restricted / Unverified Samsung Features" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <Button Grid.Row="3" Classes="qstart" Content="START" Height="78" Command="{Binding StartActiveTabCommand}"/>
+            </Grid>
+
+            <!-- ==================== TAB 4: LG ==================== -->
+            <Grid IsVisible="{Binding IsLgPage}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+              <Grid Grid.Row="0">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                  <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding ConnectionSummary}" Foreground="#56D4E8" FontWeight="SemiBold"/>
+                    <Grid ColumnDefinitions="*,8,*">
+                      <Button Grid.Column="0" Classes="qgreen" Content="Scan Devices" Command="{Binding ScanDevicesCommand}"/>
+                      <Button Grid.Column="2" Classes="qgreen" Content="Read ADB Info (getprop)" Command="{Binding RefreshInfoCommand}"/>
+                    </Grid>
+                    <Button Classes="qgreen" Content="Probe Selected Serial / COM Port" Command="{Binding ProbeSerialCommand}" HorizontalAlignment="Left" Width="260"/>
+                  </StackPanel>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="LG — Authorized ADB &amp; Serial Diagnostics" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <Grid Grid.Row="1">
+                <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Original V2.3.2 screenshot did not include this tab interior. Undocumented LG LAF/CDMA unlock features are unavailable."
+                               FontSize="12" Foreground="#FBBF24" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,8,*">
+                      <Button Grid.Column="0" Classes="qrestricted" Content="LG CDMA Unlock (Excluded)" Command="{Binding RestrictedActionCommand}" CommandParameter="LG CDMA Unlock"/>
+                      <Button Grid.Column="2" Classes="qrestricted" Content="LG LAF Flash (OEM Req.)" Command="{Binding RestrictedActionCommand}" CommandParameter="LG LAF Flash"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                  <TextBlock Text="Restricted / Unverified LG Features" FontSize="12" Foreground="#F3F4F6"/>
+                </Border>
+              </Grid>
+
+              <Button Grid.Row="3" Classes="qstart" Content="START" Height="78" Command="{Binding StartActiveTabCommand}"/>
+            </Grid>
+
+            <!-- ==================== TAB 5: ADB (FULL VERIFIED WORKING SUITE) ==================== -->
+            <ScrollViewer IsVisible="{Binding IsAdbPage}">
+              <StackPanel Spacing="10">
+                <!-- Device Actions -->
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="8,14,8,8">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,6,*,6,*">
+                        <Button Grid.Column="0" Classes="qgreen" Content="Scan Devices" Command="{Binding ScanDevicesCommand}"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Read Info" Command="{Binding RefreshInfoCommand}"/>
+                        <Button Grid.Column="4" Classes="qgreen" Content="Reboot" Command="{Binding RebootDeviceCommand}"/>
+                      </Grid>
+                      <CheckBox IsChecked="{Binding RebootConfirmed}" Content="Confirm reboot of authorized ADB device" FontSize="11" Foreground="#E5E7EB"/>
+                      <Grid ColumnDefinitions="*,*">
+                        <TextBlock Grid.Column="0" Text="{Binding SelectedModelText, StringFormat='Model: {0}'}" FontSize="11" Foreground="#4BE07C"/>
+                        <TextBlock Grid.Column="1" Text="{Binding SelectedIdText, StringFormat='Serial/ID: {0}'}" FontSize="11" Foreground="#56D4E8"/>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="ADB Device Manager (Verified)" FontSize="11" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
+
+                <!-- APK Installer (verified from QInstaller.exe) -->
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="8,14,8,8">
+                    <StackPanel Spacing="7">
+                      <Grid ColumnDefinitions="*,6,Auto">
+                        <TextBox Grid.Column="0" Classes="qinput" Text="{Binding ApkPath}" Watermark="Path to .apk file"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Browse" Click="BrowseApk_Click" Width="74"/>
+                      </Grid>
+                      <Button Classes="qgreen" Content="Install APK (adb install -r)" Command="{Binding InstallApkCommand}" HorizontalAlignment="Stretch"/>
+                      <TextBlock Text="{Binding ApkResult}" FontSize="11" Foreground="#D6DCE0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="APK Installer (QInstaller.exe Parity)" FontSize="11" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
+
+                <!-- Downloads Maintenance (verified from QMaintenance.exe) -->
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="8,14,8,8">
+                    <StackPanel Spacing="7">
+                      <Grid ColumnDefinitions="*,6,Auto">
+                        <TextBox Grid.Column="0" Classes="qinput" Text="{Binding MaintenanceDir}"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Browse" Click="BrowseMaintenance_Click" Width="74"/>
+                      </Grid>
+                      <CheckBox IsChecked="{Binding MaintenanceConfirmedCleanup}" Content="Confirm deletion of 0-byte and .tmp/.partial files" FontSize="11" Foreground="#E5E7EB"/>
+                      <Button Classes="qgreen" Content="Run Maintenance (SHA-256 Verify)" Command="{Binding RunMaintenanceCommand}" HorizontalAlignment="Stretch"/>
+                      <TextBlock Text="{Binding MaintenanceResult}" FontSize="11" Foreground="#D6DCE0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Downloads Maintenance (QMaintenance.exe Parity)" FontSize="11" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
+
+                <!-- Safe ZIP Archive Inspector -->
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="8,14,8,8">
+                    <StackPanel Spacing="7">
+                      <Grid ColumnDefinitions="*,6,Auto,6,Auto">
+                        <TextBox Grid.Column="0" Classes="qinput" Text="{Binding ArchivePath}" Watermark="Path to .zip archive"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Browse" Click="BrowseZip_Click" Width="68"/>
+                        <Button Grid.Column="4" Classes="qgreen" Content="Inspect" Command="{Binding InspectArchiveCommand}" Width="68"/>
+                      </Grid>
+                      <TextBlock Text="{Binding ArchiveResult}" FontSize="11" Foreground="#D6DCE0" TextWrapping="Wrap"/>
+                      <ListBox ItemsSource="{Binding ArchiveEntries}" MaxHeight="90" Background="#313233">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding FullName}" FontSize="11" FontFamily="Consolas, DejaVu Sans Mono, monospace"/>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Safe Archive Inspector (Zip-Slip Guard)" FontSize="11" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
+
+                <Button Classes="qstart" Content="START" Height="64" Command="{Binding StartActiveTabCommand}"/>
               </StackPanel>
-            </Border>
+            </ScrollViewer>
 
-            <Border Classes="card">
-              <StackPanel Spacing="6">
-                <TextBlock Text="Last Operation" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding LastOperationText}" FontSize="13" TextWrapping="Wrap" Opacity="0.85"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
+            <!-- ==================== TAB 6: SETTINGS ==================== -->
+            <ScrollViewer IsVisible="{Binding IsSettingsPage}">
+              <StackPanel Spacing="10">
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Custom ADB Executable Path (optional):" FontSize="12" Foreground="#E5E7EB"/>
+                      <Grid ColumnDefinitions="*,6,Auto">
+                        <TextBox Grid.Column="0" Classes="qinput" Text="{Binding CustomAdbPath}" Watermark="Auto-detect on PATH"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Browse" Click="BrowseAdb_Click" Width="74"/>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,10,*">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                          <TextBlock Text="Command Timeout (s):" FontSize="11" Foreground="#D6DCE0"/>
+                          <NumericUpDown Value="{Binding CommandTimeoutSeconds}" Minimum="5" Maximum="300"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="3">
+                          <TextBlock Text="APK Timeout (s):" FontSize="11" Foreground="#D6DCE0"/>
+                          <NumericUpDown Value="{Binding ApkTimeoutSeconds}" Minimum="15" Maximum="600"/>
+                        </StackPanel>
+                      </Grid>
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="Serial Baud Rate:" FontSize="11" Foreground="#D6DCE0"/>
+                        <ComboBox Classes="qcombo" ItemsSource="{Binding BaudRates}" SelectedItem="{Binding SerialBaudRate}" Width="160" HorizontalAlignment="Left"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Connection Settings" FontSize="12" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
 
-          <!-- Devices & Ports -->
-          <StackPanel IsVisible="{Binding IsDevicesPage}" Spacing="16">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                <Button Content="Refresh Device Info" Command="{Binding RefreshInfoCommand}"/>
-                <Button Classes="primary" Content="Scan Now" Command="{Binding ScanDevicesCommand}"/>
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="10,16,10,10">
+                    <StackPanel Spacing="8">
+                      <CheckBox IsChecked="{Binding IsDarkTheme}" Content="Dark Classic Theme" Foreground="#E5E7EB"/>
+                      <CheckBox IsChecked="{Binding ExplicitTestMode}" Content="Enable Explicit Test Mode (adds labeled [TEST MODE] device)" Foreground="#FBBF24"/>
+                      <Grid ColumnDefinitions="*,6,*,6,*">
+                        <Button Grid.Column="0" Classes="qgreen" Content="Save" Command="{Binding SaveSettingsCommand}"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Backup (SHA-256)" Command="{Binding BackupConfigCommand}"/>
+                        <Button Grid.Column="4" Classes="qgreen" Content="Restore" Command="{Binding RestoreConfigCommand}"/>
+                      </Grid>
+                      <TextBlock Text="{Binding SettingsStatus}" FontSize="11" Foreground="#4BE07C" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Appearance, Test Mode &amp; Backup" FontSize="12" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
+
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="8,14,8,8">
+                    <ListBox ItemsSource="{Binding History}" Height="165" Background="#313233">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Spacing="1">
+                            <TextBlock Text="{Binding OperationType, StringFormat='▸ {0}'}" FontSize="11" FontWeight="SemiBold" Foreground="#4BE07C"/>
+                            <TextBlock Text="{Binding Summary}" FontSize="10" Foreground="#D6DCE0" TextWrapping="Wrap"/>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Recent Operation History" FontSize="12" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
               </StackPanel>
-              <TextBlock Text="Devices &amp; Ports" FontSize="26" FontWeight="Bold"/>
-            </DockPanel>
-            <Border Classes="card">
-              <ListBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" MinHeight="280">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <Border Padding="8,6">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14"/>
-                        <TextBlock Text="{Binding Id}" FontSize="12" Opacity="0.8"/>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                          <TextBlock Text="{Binding Transport}" FontSize="11" Opacity="0.65"/>
-                          <TextBlock Text="{Binding State}" FontSize="11" Foreground="#38BDF8"/>
-                          <TextBlock Text="{Binding AndroidVersion}" FontSize="11" Opacity="0.7"/>
+            </ScrollViewer>
+
+            <!-- ==================== TAB 7: INFO ==================== -->
+            <ScrollViewer IsVisible="{Binding IsInfoPage}">
+              <StackPanel Spacing="12">
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="14,18,14,14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="14">
+                        <Image Source="/Assets/hqcdma.png" Width="64" Height="64"/>
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{Binding ProductName}" FontSize="22" FontWeight="Bold" Foreground="#F3F4F6"/>
+                          <TextBlock Text="{Binding ProductVersion, StringFormat='Version {0}'}" FontSize="13" Foreground="#4BE07C"/>
+                          <TextBlock Text="{Binding DeveloperName, StringFormat='Developer: {0}'}" FontSize="13" Foreground="#E6E244"/>
                         </StackPanel>
                       </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </Border>
-          </StackPanel>
-
-          <!-- APK Installer -->
-          <StackPanel IsVisible="{Binding IsApkPage}" Spacing="16">
-            <TextBlock Text="APK Installer" FontSize="26" FontWeight="Bold"/>
-            <Border Classes="card">
-              <StackPanel Spacing="12">
-                <TextBlock Text="Target Device" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding ConnectionSummary}" Opacity="0.8"/>
-                <TextBlock Text="APK File Path (.apk)" FontWeight="SemiBold" Margin="0,6,0,0"/>
-                <TextBox Text="{Binding ApkPath}" Watermark="e.g. C:\Packages\app.apk"/>
-                <Button Classes="primary" Content="Install APK" Command="{Binding InstallApkCommand}" HorizontalAlignment="Left"/>
-                <TextBlock Text="{Binding ApkResult}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-
-          <!-- Maintenance -->
-          <StackPanel IsVisible="{Binding IsMaintenancePage}" Spacing="16">
-            <TextBlock Text="Downloads Maintenance" FontSize="26" FontWeight="Bold"/>
-            <Border Classes="card">
-              <StackPanel Spacing="12">
-                <TextBlock Text="Directory to verify (SHA-256) and inspect" FontWeight="SemiBold"/>
-                <TextBox Text="{Binding MaintenanceDir}"/>
-                <CheckBox IsChecked="{Binding MaintenanceConfirmedCleanup}"
-                          Content="I confirm permanent deletion of empty (0-byte) and .tmp/.partial stale files"/>
-                <Button Classes="primary" Content="Run Maintenance" Command="{Binding RunMaintenanceCommand}" HorizontalAlignment="Left"/>
-                <TextBlock Text="{Binding MaintenanceResult}" TextWrapping="Wrap"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-
-          <!-- Archive Inspector -->
-          <StackPanel IsVisible="{Binding IsArchivePage}" Spacing="16">
-            <TextBlock Text="Archive Inspector (Safe ZIP)" FontSize="26" FontWeight="Bold"/>
-            <Border Classes="card">
-              <StackPanel Spacing="12">
-                <TextBox Text="{Binding ArchivePath}" Watermark="Path to .zip archive"/>
-                <Button Classes="primary" Content="Inspect Archive" Command="{Binding InspectArchiveCommand}" HorizontalAlignment="Left"/>
-                <TextBlock Text="{Binding ArchiveResult}"/>
-                <ListBox ItemsSource="{Binding ArchiveEntries}" MaxHeight="320">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Text="{Binding FullName}" FontSize="12"/>
-                        <TextBlock Text="{Binding UncompressedBytes}" FontSize="11" Opacity="0.7"/>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-
-          <!-- Logs -->
-          <StackPanel IsVisible="{Binding IsLogsPage}" Spacing="16">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Clear Logs" Command="{Binding ClearLogsCommand}"/>
-              <TextBlock Text="Diagnostic Logs" FontSize="26" FontWeight="Bold"/>
-            </DockPanel>
-            <Border Classes="card">
-              <ListBox ItemsSource="{Binding Logs}" MinHeight="420">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <TextBlock Text="{Binding Level}" FontWeight="Bold" FontSize="11" Width="62"/>
-                      <TextBlock Text="{Binding Category}" FontSize="11" Width="110" Opacity="0.75"/>
-                      <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding ProductDescription}" FontSize="12" Foreground="#E5E7EB" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding RuntimeSummary}" FontSize="11" Foreground="#56D4E8" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding AdbStatus, StringFormat='ADB Path: {0}'}" FontSize="11" Foreground="#D6DCE0" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding DataDirectory, StringFormat='Data Dir: {0}'}" FontSize="11" Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding ProductCopyright}" FontSize="11" Foreground="#9CA3AF"/>
                     </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </Border>
-          </StackPanel>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Application Information" FontSize="12" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
 
-          <!-- History -->
-          <StackPanel IsVisible="{Binding IsHistoryPage}" Spacing="16">
-            <TextBlock Text="Operation History" FontSize="26" FontWeight="Bold"/>
-            <Border Classes="card">
-              <ListBox ItemsSource="{Binding History}" MinHeight="420">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <StackPanel Spacing="2" Margin="0,3">
-                      <StackPanel Orientation="Horizontal" Spacing="10">
-                        <TextBlock Text="{Binding OperationType}" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding Target}" Opacity="0.7"/>
-                        <TextBlock Text="{Binding DurationMs, StringFormat='{}{0}ms'}" FontSize="11" Opacity="0.65"/>
-                      </StackPanel>
-                      <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.85" TextWrapping="Wrap"/>
+                <Grid>
+                  <Border BorderBrush="#AAAFB1" BorderThickness="1" Margin="0,8,0,0" Padding="12,16,12,12">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="• Least privilege (asInvoker) — zero Windows Defender exclusions." FontSize="12" Foreground="#D6DCE0"/>
+                      <TextBlock Text="• No proprietary source code, VMProtect bypass, or licensing circumvention." FontSize="12" Foreground="#D6DCE0"/>
+                      <TextBlock Text="• No unauthorized IMEI/MEID, SPC, carrier unlock, or MagiskHide operations." FontSize="12" Foreground="#D6DCE0"/>
+                      <TextBlock Text="• Visual layout modeled after supplied QCDMA-Tool V2.3.2 screenshot; static metadata inspected from V2.9.6.6." FontSize="11" Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                      <Grid ColumnDefinitions="*,8,*" Margin="0,6,0,0">
+                        <Button Grid.Column="0" Classes="qgreen" Content="Export Console Log" Click="ExportLog_Click"/>
+                        <Button Grid.Column="2" Classes="qgreen" Content="Clear Console Log" Command="{Binding ClearLogsCommand}"/>
+                      </Grid>
                     </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </Border>
-          </StackPanel>
-
-          <!-- Settings -->
-          <StackPanel IsVisible="{Binding IsSettingsPage}" Spacing="16">
-            <TextBlock Text="Settings" FontSize="26" FontWeight="Bold"/>
-            <Border Classes="card">
-              <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Left">
-                <CheckBox IsChecked="{Binding IsDarkTheme}" Content="Dark Mode"/>
-                <CheckBox IsChecked="{Binding ExplicitTestMode}" Content="Enable Explicit Test Mode (shows clearly labeled simulated device)"/>
-                <TextBlock Text="Custom ADB Executable Path (optional)"/>
-                <TextBox Text="{Binding CustomAdbPath}" Watermark="Leave blank to auto-detect on PATH"/>
-                <TextBlock Text="Command Timeout (seconds, 5–300)"/>
-                <NumericUpDown Value="{Binding CommandTimeoutSeconds}" Minimum="5" Maximum="300"/>
-                <TextBlock Text="APK Install Timeout (seconds, 15–600)"/>
-                <NumericUpDown Value="{Binding ApkTimeoutSeconds}" Minimum="15" Maximum="600"/>
-                <Button Classes="primary" Content="Save Settings" Command="{Binding SaveSettingsCommand}" HorizontalAlignment="Left"/>
-                <TextBlock Text="{Binding SettingsStatus}" Foreground="#38BDF8"/>
+                  </Border>
+                  <Border Background="#404549" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,0,0,0" Padding="4,0">
+                    <TextBlock Text="Security, Legal Scope &amp; Diagnostics" FontSize="12" Foreground="#F3F4F6"/>
+                  </Border>
+                </Grid>
               </StackPanel>
-            </Border>
-          </StackPanel>
+            </ScrollViewer>
 
-          <!-- About -->
-          <StackPanel IsVisible="{Binding IsAboutPage}" Spacing="16">
-            <TextBlock Text="About H-QCDMA" FontSize="26" FontWeight="Bold"/>
-            <Border Classes="card">
-              <StackPanel Spacing="12">
-                <StackPanel Orientation="Horizontal" Spacing="16">
-                  <Image Source="/Assets/hqcdma.png" Width="72" Height="72"/>
-                  <StackPanel VerticalAlignment="Center" Spacing="4">
-                    <TextBlock Text="{Binding ProductName}" FontSize="24" FontWeight="Bold"/>
-                    <TextBlock Text="{Binding ProductVersion, StringFormat='Version {0}'}" FontSize="14"/>
-                    <TextBlock Text="{Binding DeveloperName, StringFormat='Developer: {0}'}" FontSize="14"/>
-                  </StackPanel>
-                </StackPanel>
-                <TextBlock Text="{Binding ProductDescription}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding DataDirectory, StringFormat='Data Directory: {0}'}" FontSize="12" Opacity="0.7"/>
-                <TextBlock Text="{Binding ProductCopyright}" FontSize="12" Opacity="0.65"/>
-                <TextBlock Text="Security Policy: Least privilege (asInvoker), zero Defender exclusions, no proprietary code/assets, and no unauthorized device modifications." FontSize="12" TextWrapping="Wrap" Opacity="0.8"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Grid>
-      </ScrollViewer>
-    </DockPanel>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- ============ RIGHT COLUMN: PORT SELECTOR + RICH CONSOLE ============ -->
+      <Grid Grid.Column="2" RowDefinitions="42,*" RowSpacing="4">
+        <!-- Port / Device Selector Bar -->
+        <Border Grid.Row="0" Background="#2E302F" BorderBrush="#AAAFB1" BorderThickness="1" Padding="4,2">
+          <Grid ColumnDefinitions="*,6,34">
+            <ComboBox Grid.Column="0" Classes="qcombo" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
+                      HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      PlaceholderText="No device / COM port detected — click ≡ to scan">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayName}" FontSize="12" Foreground="#F3F4F6"/>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="2" Classes="titlebtn" Content="≡" FontSize="18" Width="32" Height="30"
+                    Command="{Binding ScanDevicesCommand}" ToolTip.Tip="Scan ADB devices &amp; Serial/COM ports"/>
+          </Grid>
+        </Border>
+
+        <!-- Rich Colored Monospace Console Log -->
+        <Border Grid.Row="1" Background="#282F37" BorderBrush="#AAAFB1" BorderThickness="1">
+          <ScrollViewer x:Name="ConsoleScrollViewer" Padding="10,8">
+            <ItemsControl ItemsSource="{Binding ConsoleLines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Text}"
+                             Foreground="{Binding ColorHex}"
+                             FontFamily="Consolas, Cascadia Mono, DejaVu Sans Mono, monospace"
+                             FontSize="12"
+                             TextWrapping="Wrap"
+                             Margin="0,1"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- ==================== BOTTOM STATUS BAR (32px) ==================== -->
+    <Border Grid.Row="3" Background="#2E2F31" BorderBrush="#52585C" BorderThickness="0,1,0,0" Padding="12,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border Grid.Column="0" Width="3" Height="18" Background="#23A96E" Margin="0,0,8,0" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" FontSize="12" Foreground="#E5E7EB" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="2" Text="{Binding CurrentClock}" FontSize="12" Foreground="#E5E7EB" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
   </Grid>
 </Window>

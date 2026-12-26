@@ -42,6 +42,8 @@ public partial class App : Application
             logger.Info("App", $"Started {AppMetadata.ProductName} v{AppMetadata.Version} by {AppMetadata.DeveloperName}");
 
             var vm = new MainWindowViewModel(engine, logger, config, history, deviceManager);
+            if (!string.IsNullOrWhiteSpace(Program.InitialTab))
+                vm.ActivePage = Program.InitialTab;
             desktop.MainWindow = new MainWindow { DataContext = vm };
         }
 

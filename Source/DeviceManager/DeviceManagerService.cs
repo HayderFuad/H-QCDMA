@@ -192,6 +192,61 @@ public sealed class DeviceManagerService
         return res;
     }
 
+    public async Task<OperationResult<SerialProbeResult>> ProbeSelectedSerialPortAsync(bool queryReadOnlyAti, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        if (_selectedDevice is null)
+            return OperationResult<SerialProbeResult>.Fail("NO_PORT_SELECTED", "Select a serial/COM port first.");
+
+        if (_selectedDevice.IsSimulatedTestDevice)
+        {
+            var sim = new SerialProbeResult(
+                _selectedDevice.Id, _config.Current.SerialBaudRate, false, null, null, null, null,
+                "[TEST MODE] Simulated device cannot be opened as a physical serial port.");
+            RecordOperation("SerialProbe", _selectedDevice.Id, true, sim.Message, sw.ElapsedMilliseconds, true);
+            return OperationResult<SerialProbeResult>.Ok(sim);
+        }
+
+        if (_selectedDevice.Transport != DeviceTransportKind.SerialPort)
+            return OperationResult<SerialProbeResult>.Fail("NOT_SERIAL_PORT", "Selected item is not a serial/COM port.");
+
+        var svc = new SerialDiagnosticsService(_logger);
+        var res = await svc.ProbeAsync(
+            _selectedDevice.Id,
+            _config.Current.SerialBaudRate,
+            queryReadOnlyAti,
+            TimeSpan.FromSeconds(Math.Min(_config.Current.CommandTimeoutSeconds, 10)),
+            ct).ConfigureAwait(false);
+
+        RecordOperation("SerialProbe", _selectedDevice.Id, res.IsSuccess,
+            res.IsSuccess ? $"Probed {_selectedDevice.Id} @ {_config.Current.SerialBaudRate} baud." : res.Error!.Message,
+            sw.ElapsedMilliseconds, false, res.Error?.Code);
+        return res;
+    }
+
+    public async Task<OperationResult<string>> RebootSelectedDeviceAsync(bool userConfirmed, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        if (!userConfirmed)
+            return OperationResult<string>.Fail("CONFIRMATION_REQUIRED", "Explicit user confirmation is required before rebooting a device.");
+        if (_selectedDevice is null)
+            return OperationResult<string>.Fail("NO_DEVICE_SELECTED", "Select an authorized ADB device first.");
+        if (_selectedDevice.IsSimulatedTestDevice)
+        {
+            var msg = "[TEST MODE] Reboot skipped — no real hardware device is connected.";
+            RecordOperation("RebootDevice", _selectedDevice.Id, true, msg, sw.ElapsedMilliseconds, true);
+            return OperationResult<string>.Ok(msg);
+        }
+        if (_selectedDevice.Transport != DeviceTransportKind.Adb || _selectedDevice.State != DeviceConnectionState.Connected)
+            return OperationResult<string>.Fail("DEVICE_NOT_READY", "Reboot requires a connected, authorized ADB device.");
+
+        var res = await _adb.RebootAsync(_selectedDevice.Id, ct).ConfigureAwait(false);
+        RecordOperation("RebootDevice", _selectedDevice.Id, res.IsSuccess,
+            res.IsSuccess ? "Reboot command sent." : res.Error!.Message,
+            sw.ElapsedMilliseconds, false, res.Error?.Code);
+        return res;
+    }
+
     private void RecordOperation(string type, string target, bool ok, string summary, long durationMs, bool isTest, string? errCode = null)
     {
         _history.Append(new OperationRecord(

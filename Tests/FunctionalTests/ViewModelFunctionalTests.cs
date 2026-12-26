@@ -33,16 +33,62 @@ public class ViewModelFunctionalTests
     }
 
     [Fact]
-    public void NavigationCommands_SwitchEveryPage()
+    public void NavigationCommands_SwitchAllClassicTabs()
     {
         var (vm, dir) = CreateVm();
         try
         {
-            foreach (var page in new[] { "Dashboard", "Devices", "Apk", "Maintenance", "Archive", "Logs", "History", "Settings", "About" })
+            Assert.Equal("CDMA", vm.ActivePage);
+            Assert.True(vm.IsCdmaPage);
+
+            var tabs = new (string key, Func<MainWindowViewModel, bool> check)[]
             {
-                vm.NavigateCommand.Execute(page);
-                Assert.Equal(page, vm.ActivePage);
+                ("CDMA", v => v.IsCdmaPage),
+                ("3G4G", v => v.IsNet3g4gPage),
+                ("SAMSUNG", v => v.IsSamsungPage),
+                ("LG", v => v.IsLgPage),
+                ("ADB", v => v.IsAdbPage),
+                ("Settings", v => v.IsSettingsPage),
+                ("Info", v => v.IsInfoPage),
+            };
+            foreach (var (key, check) in tabs)
+            {
+                vm.NavigateCommand.Execute(key);
+                Assert.Equal(key, vm.ActivePage);
+                Assert.True(check(vm));
             }
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void RestrictedControls_NeverSimulateFakeSuccess()
+    {
+        var (vm, dir) = CreateVm();
+        try
+        {
+            vm.RestrictedActionCommand.Execute("SPC Send");
+            Assert.Contains("Unavailable", vm.StatusMessage);
+            Assert.Contains(vm.ConsoleLines, l => l.Text.Contains("[UNAVAILABLE]") && l.Text.Contains("does not simulate fake success"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task RebootDevice_RequiresExplicitConfirmation()
+    {
+        var (vm, dir) = CreateVm();
+        try
+        {
+            vm.RebootConfirmed = false;
+            await vm.RebootDeviceAsync();
+            Assert.Contains("confirmation", vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

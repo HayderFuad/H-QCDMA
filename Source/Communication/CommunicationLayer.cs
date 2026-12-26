@@ -227,6 +227,26 @@ public sealed class AdbTransport : IDeviceTransport
 
         return _parser.ParseInstallResult(res.ExitCode, res.StdOut, res.StdErr);
     }
+
+    public async Task<OperationResult<string>> RebootAsync(string serial, CancellationToken ct = default)
+    {
+        var adb = ResolveAdbExecutable();
+        if (adb is null)
+            return OperationResult<string>.Fail("ADB_NOT_FOUND", "ADB executable not found. Configure its path in Settings.");
+
+        var serialCheck = InputValidator.ValidateDeviceSerial(serial);
+        if (!serialCheck.IsSuccess)
+            return OperationResult<string>.Fail(serialCheck.Error!.Code, serialCheck.Error.Message);
+
+        _logger.Info("ADB", "Sending reboot command to authorized device.", $"serial={serialCheck.Value}");
+        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "reboot" }, _timeout, ct).ConfigureAwait(false);
+        if (res.TimedOut)
+            return OperationResult<string>.Fail("ADB_TIMEOUT", "Reboot command timed out.");
+        if (res.ExitCode != 0)
+            return OperationResult<string>.Fail("ADB_REBOOT_FAILED", "Failed to reboot device.", res.StdErr);
+
+        return OperationResult<string>.Ok("Reboot command sent to authorized ADB device.");
+    }
 }
 
 public sealed class SerialPortScanner : IDeviceTransport
