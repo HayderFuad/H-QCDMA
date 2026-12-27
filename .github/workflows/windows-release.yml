@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "BuildLogs" | Out-Null
-          dotnet build H-QCDMA.sln -c Release --nologo -flp:logfile=BuildLogs\build.log;verbosity=normal
+          dotnet build H-QCDMA.sln -c Release --nologo "-flp:logfile=BuildLogs\build.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { throw "Release build failed with exit code $LASTEXITCODE" }
 
       - name: Run All Five Test Suites + Save TRX Reports
@@ -74,7 +74,7 @@ jobs:
       - name: Publish Windows x64 Self-Contained (H-QCDMA.exe)
         shell: pwsh
         run: |
-          dotnet publish Source/UI/H-QCDMA.UI.csproj -c Release -r win-x64 --self-contained true -o Build/Release/win-x64 --nologo -flp:logfile=BuildLogs\publish.log;verbosity=minimal
+          dotnet publish Source/UI/H-QCDMA.UI.csproj -c Release -r win-x64 --self-contained true -o Build/Release/win-x64 --nologo "-flp:logfile=BuildLogs\publish.log;verbosity=minimal"
           if ($LASTEXITCODE -ne 0) { throw "Publish failed with exit code $LASTEXITCODE" }
 
       - name: Verify Portable H-QCDMA.exe Self-Test & SHA-256
