@@ -890,7 +890,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private void ApplyTheme()
     {
         if (Application.Current is not null)
-            Application.Current.RequestedThemeVariant = IsDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
+        {
+            var variant = IsDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
+            PostToUi(() => Application.Current.RequestedThemeVariant = variant);
+        }
     }
 
     private void RefreshHistory()
