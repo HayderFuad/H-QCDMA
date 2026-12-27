@@ -12,6 +12,12 @@ namespace HQcdma.FunctionalTests;
 
 public class Phase2UiInteractionTests
 {
+    private sealed class NoOpProcessRunner : IProcessRunner
+    {
+        public Task<CommandExecutionResult> RunAsync(string executable, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken ct = default)
+            => Task.FromResult(new CommandExecutionResult(0, "List of devices attached\n", string.Empty, false, 1));
+    }
+
     private static (MainWindowViewModel vm, string tempDir) CreateVm(bool testMode = false)
     {
         var dir = Path.Combine(Path.GetTempPath(), $"hqcdma-uip2-{Guid.NewGuid():N}");
@@ -24,13 +30,14 @@ public class Phase2UiInteractionTests
         cfg.Save(settings);
         var history = new OperationHistoryStore(dir, logger);
         var profiles = new DeviceProfileStore(dir);
+        var runner = new NoOpProcessRunner();
         var dm = new DeviceManagerService(
-            new AdbTransport(new ProcessRunner(), new AdbProtocolParser(), logger, "/nonexistent/adb"),
+            new AdbTransport(runner, new AdbProtocolParser(), logger, "/nonexistent/adb"),
             new SerialPortScanner(logger),
             new ExplicitTestModeTransport(),
             new DownloadsMaintenanceWorkflow(),
             cfg, history, profiles, logger, engine.Errors,
-            new UsbDeviceScanner(new ProcessRunner(), logger, Path.Combine(dir, "no-sysfs")));
+            new UsbDeviceScanner(runner, logger, Path.Combine(dir, "no-sysfs")));
         return (new MainWindowViewModel(engine, logger, cfg, history, dm), dir);
     }
 
