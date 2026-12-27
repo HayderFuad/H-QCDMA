@@ -29,6 +29,11 @@ public partial class MainWindow : Window
                     ConsoleScrollViewer?.ScrollToEnd();
             }
         };
+        Closed += (_, _) =>
+        {
+            if (DataContext is MainWindowViewModel vm)
+                vm.StopTimers();
+        };
     }
 
     private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)

@@ -20,6 +20,7 @@ jobs:
   windows-cloud-ci:
     name: Windows Cloud CI (x64)
     runs-on: windows-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
 
@@ -35,11 +36,11 @@ jobs:
           dotnet build H-QCDMA.sln -c Release --nologo "-flp:logfile=BuildLogs\build.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { throw "Release build failed with exit code $LASTEXITCODE" }
 
-      - name: Run All Five Test Suites + Save TRX Reports
+      - name: Run All Test Suites (Core 5 + Avalonia Headless UI) + Save TRX Reports
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "TestResults" | Out-Null
-          dotnet test H-QCDMA.sln -c Release --no-build --nologo --verbosity normal --logger "trx;LogFilePrefix=hqcdma" --results-directory TestResults | Tee-Object -FilePath "BuildLogs\test-run.log"
+          dotnet test H-QCDMA.sln -c Release --no-build --nologo --verbosity normal --blame-hang-timeout 45s --logger "trx;LogFilePrefix=hqcdma" --results-directory TestResults | Tee-Object -FilePath "BuildLogs\test-run.log"
           if ($LASTEXITCODE -ne 0) { throw "One or more test suites failed!" }
 
       - name: NuGet Dependency Vulnerability Audit

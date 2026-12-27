@@ -315,6 +315,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    public void StopTimers() => _clockTimer?.Stop();
+
     private void WriteStartupBanner()
     {
         ConsoleLines.Add(new ConsoleLogLine($"> ═════════════ ( {AppMetadata.ProductName} v{AppMetadata.Version} ) ═════════════", "#4BE07C"));

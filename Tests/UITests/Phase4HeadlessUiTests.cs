@@ -59,7 +59,13 @@ public class Phase4HeadlessUiTests
 
     private static void Cleanup(MainWindow window, string dir)
     {
-        try { window.Close(); } catch { /* ignore */ }
+        try
+        {
+            if (window.DataContext is MainWindowViewModel vm)
+                vm.StopTimers();
+            window.Close();
+        }
+        catch { /* ignore */ }
         try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { /* ignore */ }
     }
 
