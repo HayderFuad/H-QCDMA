@@ -40,8 +40,27 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "TestResults" | Out-Null
-          dotnet test H-QCDMA.sln -c Release --no-build --nologo --verbosity normal --blame-hang-timeout 45s --logger "trx;LogFilePrefix=hqcdma" --results-directory TestResults | Tee-Object -FilePath "BuildLogs\test-run.log"
-          if ($LASTEXITCODE -ne 0) { throw "One or more test suites failed!" }
+          $projects = @(
+            @{ Name = "UnitTests"; Path = "Tests\UnitTests\H-QCDMA.UnitTests.csproj" },
+            @{ Name = "IntegrationTests"; Path = "Tests\IntegrationTests\H-QCDMA.IntegrationTests.csproj" },
+            @{ Name = "FunctionalTests"; Path = "Tests\FunctionalTests\H-QCDMA.FunctionalTests.csproj" },
+            @{ Name = "SecurityTests"; Path = "Tests\SecurityTests\H-QCDMA.SecurityTests.csproj" },
+            @{ Name = "PerformanceTests"; Path = "Tests\PerformanceTests\H-QCDMA.PerformanceTests.csproj" },
+            @{ Name = "UITests"; Path = "Tests\UITests\H-QCDMA.UITests.csproj" }
+          )
+          $failed = 0
+          foreach ($p in $projects) {
+            Write-Host "=== Running $($p.Name) ===" -ForegroundColor Cyan
+            $log = "BuildLogs\test-$($p.Name).log"
+            dotnet test $p.Path -c Release --no-build --nologo --verbosity normal --blame-hang-timeout 45s --logger "trx;LogFileName=$($p.Name).trx" --results-directory TestResults *> $log
+            $code = $LASTEXITCODE
+            Get-Content $log | Select-Object -Last 20
+            if ($code -ne 0) {
+              Write-Host "[FAIL] $($p.Name) exited with code $code" -ForegroundColor Red
+              $failed++
+            }
+          }
+          if ($failed -gt 0) { throw "$failed test suite(s) failed!" }
 
       - name: NuGet Dependency Vulnerability Audit
         shell: pwsh
