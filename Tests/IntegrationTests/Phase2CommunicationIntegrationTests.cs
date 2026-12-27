@@ -15,18 +15,27 @@ public class Phase2CommunicationIntegrationTests
     public async Task RealAdbBinary_VersionAndDevicesExecuteCleanlyIfInstalled()
     {
         var logger = new StructuredLogger();
-        var adb = new AdbTransport(new ProcessRunner(), new AdbProtocolParser(), logger);
+        var runner = new ProcessRunner();
+        var adb = new AdbTransport(runner, new AdbProtocolParser(), logger);
         var resolved = adb.ResolveAdbExecutable();
         if (resolved is null)
             return; // Host does not have adb installed; skip real invocation without faking.
 
-        var ver = await adb.CheckVersionAsync();
-        Assert.True(ver.IsSuccess, ver.Error?.Message);
-        Assert.Contains("Android Debug Bridge", ver.Value!, StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            var ver = await adb.CheckVersionAsync();
+            Assert.True(ver.IsSuccess, ver.Error?.Message);
+            Assert.Contains("Android Debug Bridge", ver.Value!, StringComparison.OrdinalIgnoreCase);
 
-        var list = await adb.EnumerateDevicesAsync();
-        Assert.True(list.IsSuccess, list.Error?.Message);
-        // Zero physical phones are attached in CI/VM; we only verify real binary invocation succeeded cleanly.
+            var list = await adb.EnumerateDevicesAsync();
+            Assert.True(list.IsSuccess, list.Error?.Message);
+            // Zero physical phones are attached in CI/VM; we only verify real binary invocation succeeded cleanly.
+        }
+        finally
+        {
+            // Cleanly stop any adb server daemon spawned by `adb devices -l` so CI runners don't hold open handles.
+            try { await runner.RunAsync(resolved, new[] { "kill-server" }, TimeSpan.FromSeconds(5)); } catch { /* ignore */ }
+        }
     }
 
     [Fact]

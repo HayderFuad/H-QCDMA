@@ -60,14 +60,38 @@ public sealed class ProcessRunner : IProcessRunner
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(timeout);
 
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
+        var stdoutBuilder = new StringBuilder();
+        var stderrBuilder = new StringBuilder();
+        var stdoutLock = new object();
+        var stderrLock = new object();
+        var stdoutClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stderrClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null) { stdoutClosed.TrySetResult(); return; }
+            lock (stdoutLock) { stdoutBuilder.AppendLine(e.Data); }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null) { stderrClosed.TrySetResult(); return; }
+            lock (stderrLock) { stderrBuilder.AppendLine(e.Data); }
+        };
+
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
 
         try
         {
             await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            var stdout = await stdoutTask.ConfigureAwait(false);
-            var stderr = await stderrTask.ConfigureAwait(false);
+            // Bound pipe drain to 500ms so background daemons that inherit handles (e.g. adb server) cannot hang callers forever.
+            await Task.WhenAny(Task.WhenAll(stdoutClosed.Task, stderrClosed.Task), Task.Delay(500)).ConfigureAwait(false);
+            try { process.CancelOutputRead(); } catch { /* ignore */ }
+            try { process.CancelErrorRead(); } catch { /* ignore */ }
+
+            string stdout, stderr;
+            lock (stdoutLock) { stdout = stdoutBuilder.ToString(); }
+            lock (stderrLock) { stderr = stderrBuilder.ToString(); }
             return new CommandExecutionResult(process.ExitCode, stdout, stderr, false, sw.ElapsedMilliseconds);
         }
         catch (OperationCanceledException)
@@ -79,8 +103,8 @@ public sealed class ProcessRunner : IProcessRunner
             }
             catch { /* ignore kill errors */ }
 
-            _ = stdoutTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            _ = stderrTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            try { process.CancelOutputRead(); } catch { /* ignore */ }
+            try { process.CancelErrorRead(); } catch { /* ignore */ }
 
             bool timedOut = !ct.IsCancellationRequested;
             return new CommandExecutionResult(-1, string.Empty, timedOut ? "Process timed out." : "Process canceled.", timedOut, sw.ElapsedMilliseconds);
