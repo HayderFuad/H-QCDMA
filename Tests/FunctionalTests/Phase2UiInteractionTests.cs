@@ -18,7 +18,7 @@ public class Phase2UiInteractionTests
             => Task.FromResult(new CommandExecutionResult(0, "List of devices attached\n", string.Empty, false, 1));
     }
 
-    private static (MainWindowViewModel vm, string tempDir) CreateVm(bool testMode = false)
+    private static (MainWindowViewModel vm, StructuredLogger logger, string tempDir) CreateVm(bool testMode = false)
     {
         var dir = Path.Combine(Path.GetTempPath(), $"hqcdma-uip2-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -38,13 +38,13 @@ public class Phase2UiInteractionTests
             new DownloadsMaintenanceWorkflow(),
             cfg, history, profiles, logger, engine.Errors,
             new UsbDeviceScanner(runner, logger, Path.Combine(dir, "no-sysfs")));
-        return (new MainWindowViewModel(engine, logger, cfg, history, dm), dir);
+        return (new MainWindowViewModel(engine, logger, cfg, history, dm), logger, dir);
     }
 
     [Fact]
     public async Task ScanDevicesAndClearLogs_UpdateConsoleAndBanner()
     {
-        var (vm, dir) = CreateVm(testMode: true);
+        var (vm, logger, dir) = CreateVm(testMode: true);
         try
         {
             await vm.ScanDevicesAsync();
@@ -57,6 +57,8 @@ public class Phase2UiInteractionTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -64,7 +66,7 @@ public class Phase2UiInteractionTests
     [Fact]
     public void ExportLogFile_WritesRealLogAtomically()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             var res = vm.ExportLogFile();
@@ -74,6 +76,8 @@ public class Phase2UiInteractionTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -81,7 +85,7 @@ public class Phase2UiInteractionTests
     [Fact]
     public void BackupAndRestoreConfig_RoundTripViaViewModel()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             vm.SerialBaudRate = 230400;
@@ -101,6 +105,8 @@ public class Phase2UiInteractionTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -108,7 +114,7 @@ public class Phase2UiInteractionTests
     [Fact]
     public async Task ProbeSerial_ReportsHonestErrorWhenNoPortSelected()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             vm.SelectedDevice = null;
@@ -118,6 +124,8 @@ public class Phase2UiInteractionTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -125,7 +133,7 @@ public class Phase2UiInteractionTests
     [Fact]
     public async Task RunMaintenance_DryRunPreservesFilesAndLogsSummary()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             var sample = Path.Combine(vm.MaintenanceDir, "test.partial");
@@ -140,6 +148,8 @@ public class Phase2UiInteractionTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }

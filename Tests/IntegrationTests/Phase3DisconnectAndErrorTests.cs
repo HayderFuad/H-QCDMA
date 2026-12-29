@@ -58,7 +58,7 @@ public class Phase3DisconnectAndErrorTests
         try
         {
             var adb = CreateFakeAdb(dir);
-            var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
+            using var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
             var cfg = new ConfigurationManager(dir, logger);
             var s = ConfigurationManager.CreateDefaults(dir);
             s.CustomAdbPath = adb;
@@ -108,7 +108,7 @@ public class Phase3DisconnectAndErrorTests
 
         try
         {
-            var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
+            using var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
             var cfg = new ConfigurationManager(dir, logger);
             cfg.Load();
             var runner = new ScriptedRunner(_ => new CommandExecutionResult(0, "List of devices attached\n", "", false, 5));
@@ -133,7 +133,7 @@ public class Phase3DisconnectAndErrorTests
             }
             else
             {
-                // On Windows, USB scanner invokes Get-PnpDevice; confirm ScanDevicesAsync completes cleanly without throwing.
+                // On Windows, USB scanner invokes native SetupAPI; confirm ScanDevicesAsync completes cleanly without throwing.
                 var res = await dm.ScanDevicesAsync();
                 Assert.True(res.IsSuccess);
             }
@@ -148,7 +148,7 @@ public class Phase3DisconnectAndErrorTests
         Directory.CreateDirectory(dir);
         try
         {
-            var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
+            using var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
             var cfg = new ConfigurationManager(dir, logger);
             cfg.Load();
             var runner = new ScriptedRunner(_ => new CommandExecutionResult(0, "", "", false, 1));

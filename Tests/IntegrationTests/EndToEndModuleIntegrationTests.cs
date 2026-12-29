@@ -47,7 +47,7 @@ public class EndToEndModuleIntegrationTests
             };
 
             var engine = new AppEngine(dir);
-            var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
+            using var logger = new StructuredLogger(Path.Combine(dir, "Logs"));
             var cfg = new ConfigurationManager(dir, logger);
             var s = ConfigurationManager.CreateDefaults(dir);
             s.CustomAdbPath = fakeAdb;

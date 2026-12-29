@@ -12,7 +12,7 @@ namespace HQcdma.FunctionalTests;
 
 public class Phase3ProjectUiTests
 {
-    private static (MainWindowViewModel vm, string dir) CreateVm()
+    private static (MainWindowViewModel vm, StructuredLogger logger, string dir) CreateVm()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"hqcdma-p3ui-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -29,13 +29,13 @@ public class Phase3ProjectUiTests
             new DownloadsMaintenanceWorkflow(),
             cfg, history, profiles, logger, engine.Errors,
             new UsbDeviceScanner(new ProcessRunner(), logger, Path.Combine(dir, "no-sysfs")));
-        return (new MainWindowViewModel(engine, logger, cfg, history, dm), dir);
+        return (new MainWindowViewModel(engine, logger, cfg, history, dm), logger, dir);
     }
 
     [Fact]
     public void ProjectWorkflow_NewSaveSaveAsOpenAndDirtyFlagWork()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             var projPath = Path.Combine(dir, "field.hqproj");
@@ -61,7 +61,7 @@ public class Phase3ProjectUiTests
             Assert.False(vm.IsProjectDirty);
 
             // Open into a fresh VM and verify state restoration
-            var (vm2, dir2) = CreateVm();
+            var (vm2, logger2, dir2) = CreateVm();
             try
             {
                 var opened = vm2.OpenProject(projPath);
@@ -72,15 +72,25 @@ public class Phase3ProjectUiTests
                 Assert.Equal(230400, vm2.SerialBaudRate);
                 Assert.False(vm2.IsProjectDirty);
             }
-            finally { Directory.Delete(dir2, true); }
+            finally
+            {
+                vm2.Dispose();
+                logger2.Dispose();
+                Directory.Delete(dir2, true);
+            }
         }
-        finally { Directory.Delete(dir, true); }
+        finally
+        {
+            vm.Dispose();
+            logger.Dispose();
+            Directory.Delete(dir, true);
+        }
     }
 
     [Fact]
     public void ProjectWorkflow_SaveWithoutPathReturnsHonestError()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             vm.NewProject("Unsaved");
@@ -88,13 +98,18 @@ public class Phase3ProjectUiTests
             Assert.False(res.IsSuccess);
             Assert.Equal("PROJ_PATH_REQUIRED", res.Error!.Code);
         }
-        finally { Directory.Delete(dir, true); }
+        finally
+        {
+            vm.Dispose();
+            logger.Dispose();
+            Directory.Delete(dir, true);
+        }
     }
 
     [Fact]
     public void ProjectWorkflow_OpenInvalidCorruptOrFutureProjectLogsErrorWithoutCorruptingState()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             var goodPath = Path.Combine(dir, "good.hqproj");
@@ -109,13 +124,18 @@ public class Phase3ProjectUiTests
             Assert.Equal("Good", vm.CurrentProjectName);
             Assert.Contains(vm.ConsoleLines, l => l.Text.Contains("ERROR [PROJ_CORRUPT]"));
         }
-        finally { Directory.Delete(dir, true); }
+        finally
+        {
+            vm.Dispose();
+            logger.Dispose();
+            Directory.Delete(dir, true);
+        }
     }
 
     [Fact]
     public void ProjectWorkflow_RecentProjectsTracksRemovesMissingAndClears()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             var p = Path.Combine(dir, "ephemeral.hqproj");
@@ -135,7 +155,12 @@ public class Phase3ProjectUiTests
             vm.ClearRecentProjects();
             Assert.Empty(vm.RecentProjects);
         }
-        finally { Directory.Delete(dir, true); }
+        finally
+        {
+            vm.Dispose();
+            logger.Dispose();
+            Directory.Delete(dir, true);
+        }
     }
 
     [Fact]

@@ -13,7 +13,7 @@ namespace HQcdma.FunctionalTests;
 
 public class ViewModelFunctionalTests
 {
-    private static (MainWindowViewModel vm, string tempDir) CreateVm()
+    private static (MainWindowViewModel vm, StructuredLogger logger, string tempDir) CreateVm()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"hqcdma-fn-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -29,13 +29,13 @@ public class ViewModelFunctionalTests
             new ExplicitTestModeTransport(),
             new DownloadsMaintenanceWorkflow(),
             cfg, history, profiles, logger, engine.Errors);
-        return (new MainWindowViewModel(engine, logger, cfg, history, dm), dir);
+        return (new MainWindowViewModel(engine, logger, cfg, history, dm), logger, dir);
     }
 
     [Fact]
     public void NavigationCommands_SwitchAllClassicTabs()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             Assert.Equal("CDMA", vm.ActivePage);
@@ -60,6 +60,8 @@ public class ViewModelFunctionalTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -67,7 +69,7 @@ public class ViewModelFunctionalTests
     [Fact]
     public void RestrictedControls_NeverSimulateFakeSuccess()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             vm.RestrictedActionCommand.Execute("SPC Send");
@@ -76,6 +78,8 @@ public class ViewModelFunctionalTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -83,7 +87,7 @@ public class ViewModelFunctionalTests
     [Fact]
     public async Task RebootDevice_RequiresExplicitConfirmation()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             vm.RebootConfirmed = false;
@@ -92,6 +96,8 @@ public class ViewModelFunctionalTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
@@ -99,7 +105,7 @@ public class ViewModelFunctionalTests
     [Fact]
     public void ArchiveInspector_And_SettingsValidation_Work()
     {
-        var (vm, dir) = CreateVm();
+        var (vm, logger, dir) = CreateVm();
         try
         {
             var zipPath = Path.Combine(dir, "sample.zip");
@@ -127,6 +133,8 @@ public class ViewModelFunctionalTests
         }
         finally
         {
+            vm.Dispose();
+            logger.Dispose();
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
