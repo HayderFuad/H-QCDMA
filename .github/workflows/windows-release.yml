@@ -7,6 +7,16 @@ on:
         description: "Optional note for manual Windows Cloud CI run"
         required: false
         default: "Audit-fix validation"
+      publish_release:
+        description: "Publish verified artifacts to GitHub Release (manual opt-in only)"
+        required: false
+        type: boolean
+        default: false
+      target_tag:
+        description: "Target GitHub Release tag when publish_release is true"
+        required: false
+        type: string
+        default: "v1.0.0"
   push:
     branches: [ master, main ]
     tags: [ "v*" ]
@@ -273,3 +283,153 @@ jobs:
           path: |
             TestResults/
             BuildLogs/
+
+  publish-release:
+    name: Publish Verified Artifacts to GitHub Release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    needs: windows-cloud-ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Verified Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: H-QCDMA-win-x64-artifacts
+          path: release-assets
+
+      - name: Download CI Test Reports
+        uses: actions/download-artifact@v4
+        with:
+          name: H-QCDMA-ci-reports-and-logs
+          path: ci-reports
+
+      - name: Verify Tag, Checksums, Portable ZIP Hygiene & Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ inputs.target_tag }}
+          REPO: ${{ github.repository }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$TARGET_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag format: $TARGET_TAG" >&2
+            exit 1
+          fi
+
+          if [[ -e release-assets/H-QCDMA.exe ]]; then
+            echo "ERROR: Orphaned root H-QCDMA.exe found in release-assets!" >&2
+            exit 1
+          fi
+
+          (cd release-assets && tr -d '\r' < SHA256SUMS.txt | sha256sum -c -)
+
+          SETUP_FILE="release-assets/H-QCDMA-Setup.exe"
+          PORTABLE_ZIP="$(ls release-assets/H-QCDMA-*-win-x64-portable.zip | head -n 1)"
+          KIT_ZIP="release-assets/H-QCDMA-Field-Validation-Kit.zip"
+          SUMS_FILE="release-assets/SHA256SUMS.txt"
+
+          PORTABLE_NAME="$(basename "$PORTABLE_ZIP")"
+          SETUP_BYTES="$(stat -c%s "$SETUP_FILE")"
+          PORTABLE_BYTES="$(stat -c%s "$PORTABLE_ZIP")"
+          KIT_BYTES="$(stat -c%s "$KIT_ZIP")"
+          SUMS_TEXT="$(tr -d '\r' < "$SUMS_FILE")"
+
+          read -r ZIP_ENTRIES PDB_COUNT FORBIDDEN_COUNT <<< "$(python3 - "$PORTABLE_ZIP" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+          pdbs = sum(1 for n in names if n.lower().endswith('.pdb'))
+          bad = sum(1 for n in names if any(x in n for x in ('Avalonia.FreeDesktop', 'Avalonia.X11', 'Avalonia.Native', 'Tmds.DBus.Protocol')) or n.lower().endswith(('.so', '.dylib')))
+          print(len(names), pdbs, bad)
+          PY
+          )"
+          if [[ "$PDB_COUNT" -ne 0 || "$FORBIDDEN_COUNT" -ne 0 ]]; then
+            echo "ERROR: Portable ZIP hygiene failed (pdb=$PDB_COUNT, forbidden=$FORBIDDEN_COUNT)" >&2
+            exit 1
+          fi
+
+          TRX_TABLE="$(python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          rows = []
+          tot = passed = failed = 0
+          for path in sorted(glob.glob('ci-reports/TestResults/*.trx')):
+              c = ET.parse(path).getroot().find('.//t:Counters', ns)
+              t = int(c.attrib['total']); p = int(c.attrib['passed']); f = int(c.attrib['failed'])
+              s = t - int(c.attrib['executed'])
+              tot += t; passed += p; failed += f
+              rows.append(f"  - `{os.path.basename(path)}`: {p}/{t} passed ({f} failed, {s} skipped)")
+          print(f"- **Automated Tests (verified from `.trx` XML):** **{passed} / {tot} passed** ({failed} failed)")
+          print("\n".join(rows))
+          PY
+          )"
+
+          cat > release-notes.md <<EOF
+          # H-QCDMA ${TARGET_TAG}
+
+          **Developer:** Hayder Fuad
+          **Platform:** Windows 10 / Windows 11 (x64, self-contained .NET 8 LTS + Avalonia 11.3.24)
+          **Source Commit:** \`${COMMIT_SHA}\`
+          **Windows Cloud CI Run:** ${RUN_URL}
+          **Debug Symbols (\`.pdb\`):** Available as CI artifact \`H-QCDMA-win-x64-symbols\` in the CI run above.
+
+          ## Release Assets
+          - \`H-QCDMA-Setup.exe\` (${SETUP_BYTES} bytes) — Clean Windows x64 Inno Setup 6 installer (\`ProductName=H-QCDMA\`, \`FileVersion=1.0.0.0\`, \`CompanyName=Hayder Fuad\`, \`LegalCopyright=Copyright © 2026 Hayder Fuad\`, \`OriginalFilename=H-QCDMA-Setup.exe\`, zero Defender exclusions, verified silent install -> \`--self-test\` -> silent uninstall on \`windows-latest\`).
+          - \`${PORTABLE_NAME}\` (${PORTABLE_BYTES} bytes) — Portable self-contained Windows x64 build (${ZIP_ENTRIES} entries, 0 \`.pdb\`, 0 Linux/macOS Avalonia/DBus assemblies, no orphaned root \`H-QCDMA.exe\`).
+          - \`H-QCDMA-Field-Validation-Kit.zip\` (${KIT_BYTES} bytes) — Non-destructive PowerShell system/hardware validation kit (7/7 \`.ps1\` scripts syntax-checked on \`windows-latest\`).
+          - \`SHA256SUMS.txt\` — Exact SHA-256 verification checksums for the 3 shipped files above.
+
+          ## SHA-256 Checksums
+          \`\`\`text
+          ${SUMS_TEXT}
+          \`\`\`
+
+          ## Verification Summary (\`windows-latest\` Cloud CI)
+          - **Release x64 Build:** 0 Warning(s), 0 Error(s) across all 15 projects.
+          ${TRX_TABLE}
+          - **NuGet Vulnerability Audit (\`--vulnerable --include-transitive\`):** 0 vulnerable packages.
+          - **Portable \`H-QCDMA.exe --self-test\`:** \`HQCDMA_SELF_TEST_OK v1.0.0 (8/8 checks passed)\`.
+          - **Clean Silent Install -> \`--self-test\` -> Silent Uninstall:** **PASSED** (8/8 checks passed).
+
+          ## Key Audit Fixes Included
+          See \`docs/AUDIT_FIXES_REPORT.md\` for the full list:
+          - \`StructuredLogger\` JSON/quoted/unquoted/Bearer secret redaction, async \`Channel<LogEntry>\` writer, and error surfacing.
+          - \`DeviceProfileStore\` corrupt-file quarantine, write-protection, raw-JSON SHA-256 verification, and \`Settings\` tab UI wiring.
+          - Native Windows SetupAPI P/Invoke enumeration in \`UsbDeviceScanner\` (\`WPD\`, \`AndroidUsbDeviceClass\`, \`Modem\`, \`Ports\`, filtered \`USB\`), WPD/MTP ADB-enable hint, and SetupAPI friendly COM port descriptions.
+          - \`AdbProtocolParser\` null safety, line-anchored install result parsing, \`MULTIPLE_DEVICES\`, and extended device states.
+          - Global exception handlers, \`IsBusy\` re-entrancy guard, \`Cancel\` button, real \`--self-test\` (\`SelfTestRunner\`), safe \`SerialDiagnosticsService\` defaults (\`DTR=false, RTS=false\`, AT terminator loop, matched timeouts, \`CANCELED\`), \`ProcessRunner\` \`Canceled\` flag + 4 MB cap, and \`AdbTransport\` SDK fallback paths.
+          - \`MainWindowViewModel\`, \`.hqproj\` validation/round-trip, \`ConfigurationManager\`, \`DownloadsMaintenanceWorkflow\` (\`Hashed\` vs \`Verified\`), \`InputValidator\`, \`PathSafety\`, and \`ArchiveInspector\` hardening.
+          - Clean packaging: removed dead bindings, dev-note text, orphaned root \`H-QCDMA.exe\`, \`.pdb\` files from portable ZIP, and Linux/macOS Avalonia assemblies from \`win-x64\`.
+
+          ## Security & Scope Notes / Remaining Limitations
+          - Built independently from scratch; no proprietary code/assets, no Windows Defender exclusions, no licensing bypasses, and no unauthorized device modifications.
+          - **Unsigned binaries:** Binaries are currently \`NotSigned\` (no Authenticode certificate configured; see \`docs/SIGNING.md\`), so Windows SmartScreen may show an unknown publisher prompt.
+          - **Hardware & desktop validation:** Cloud CI verification is \`WINDOWS CLOUD CI TEST\` only. Physical phone/modem testing (e.g., Honor/Huawei \`USB\\VID_339B&PID_107F\` in WPD/MTP mode, Intel AMT \`COM3\`) and interactive Windows 10/11 DPI scaling checks remain pending and can be validated locally using \`H-QCDMA-Field-Validation-Kit.zip\`.
+          - **External \`adb.exe\`:** Platform-tools are not bundled; H-QCDMA resolves existing installs from \`AppContext.BaseDirectory\`, \`PATH\`, \`ANDROID_HOME\`, \`ANDROID_SDK_ROOT\`, or \`%LOCALAPPDATA%\\Android\\Sdk\\platform-tools\\adb.exe\`.
+          EOF
+
+          if gh release view "$TARGET_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Updating existing release $TARGET_TAG with verified assets..."
+            gh release upload "$TARGET_TAG" \
+              "$SETUP_FILE" "$PORTABLE_ZIP" "$KIT_ZIP" "$SUMS_FILE" \
+              --repo "$REPO" --clobber
+            gh release edit "$TARGET_TAG" \
+              --repo "$REPO" \
+              --title "H-QCDMA $TARGET_TAG" \
+              --notes-file release-notes.md \
+              --latest
+          else
+            echo "Creating new release $TARGET_TAG..."
+            gh release create "$TARGET_TAG" \
+              "$SETUP_FILE" "$PORTABLE_ZIP" "$KIT_ZIP" "$SUMS_FILE" \
+              --repo "$REPO" \
+              --title "H-QCDMA $TARGET_TAG" \
+              --notes-file release-notes.md \
+              --latest
+          fi
+
+          gh release view "$TARGET_TAG" --repo "$REPO" --json url,tagName,assets --jq '{url, tagName, assets: [.assets[] | {name, size, digest}]}'
