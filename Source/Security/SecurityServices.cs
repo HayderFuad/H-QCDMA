@@ -48,11 +48,22 @@ public static class PathSafety
         if (Path.IsPathRooted(relativePath))
             return OperationResult<string>.Fail("PATH_TRAVERSAL", $"Absolute entry path rejected: {relativePath}");
 
-        var normalizedBase = Path.GetFullPath(baseDirectory);
-        if (!normalizedBase.EndsWith(Path.DirectorySeparatorChar))
-            normalizedBase += Path.DirectorySeparatorChar;
+        string normalizedBase;
+        string candidate;
+        try
+        {
+            normalizedBase = Path.GetFullPath(baseDirectory);
+            if (!normalizedBase.EndsWith(Path.DirectorySeparatorChar))
+                normalizedBase += Path.DirectorySeparatorChar;
 
-        var candidate = Path.GetFullPath(Path.Combine(normalizedBase, relativePath.Replace('\\', Path.DirectorySeparatorChar)));
+            var sanitizedRelative = relativePath.Replace('\\', Path.DirectorySeparatorChar);
+            candidate = Path.GetFullPath(Path.Combine(normalizedBase, sanitizedRelative));
+        }
+        catch (Exception ex)
+        {
+            return OperationResult<string>.Fail("INVALID_ENTRY_PATH", $"Invalid entry path: {relativePath}", ex.Message, ex);
+        }
+
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         if (!candidate.StartsWith(normalizedBase, comparison))
@@ -98,10 +109,13 @@ public static class PathSafety
 
 public static partial class InputValidator
 {
-    [GeneratedRegex(@"^[A-Za-z0-9._:\-]{1,128}$", RegexOptions.Compiled)]
+    // Accepts USB serials, IPv4 host:port, and bracketed IPv6 ADB endpoints (e.g. [fe80::1]:5555 or [fe80::1%eth0]:5555).
+    // Rejects leading '-' to prevent CLI flag injection.
+    [GeneratedRegex(@"^(?:\[[0-9A-Fa-f:%._\-]{2,64}\](?::[1-9]\d{0,4})?|[A-Za-z0-9][A-Za-z0-9._:\-]{0,127})$", RegexOptions.Compiled)]
     private static partial Regex DeviceSerialRegex();
 
-    [GeneratedRegex(@"^(COM\d{1,3}|/dev/(tty|cu)[A-Za-z0-9._\-]{1,64})$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    // Rejects COM0; accepts COM1-COM9999 and POSIX /dev/tty* or /dev/cu*.
+    [GeneratedRegex(@"^(COM[1-9]\d{0,3}|/dev/(tty|cu)[A-Za-z0-9._\-]{1,64})$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SerialPortRegex();
 
     public static OperationResult<string> ValidateApkPath(string? apkPath)
@@ -222,6 +236,7 @@ public static class ArchiveInspector
         var destRoot = dirCheck.Value!;
         Directory.CreateDirectory(destRoot);
 
+        var createdFiles = new List<string>();
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
@@ -256,8 +271,11 @@ public static class ArchiveInspector
 
                 using var src = entry.Open();
                 bool exceeded = false;
+                bool existedBefore = File.Exists(safePath);
                 using (var dst = new FileStream(safePath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
+                    if (!existedBefore)
+                        createdFiles.Add(safePath);
                     var buffer = new byte[81920];
                     int read;
                     while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
@@ -273,7 +291,7 @@ public static class ArchiveInspector
                 }
                 if (exceeded)
                 {
-                    try { File.Delete(safePath); } catch { /* ignore cleanup failure */ }
+                    CleanupFiles(createdFiles);
                     return OperationResult<int>.Fail("ZIP_BOMB_LIMIT", "Extracted stream exceeded maximum safe size.");
                 }
                 extracted++;
@@ -283,11 +301,21 @@ public static class ArchiveInspector
         }
         catch (InvalidDataException ex)
         {
+            CleanupFiles(createdFiles);
             return OperationResult<int>.Fail("ZIP_CORRUPT", "The file is not a valid ZIP archive.", ex: ex);
         }
         catch (Exception ex)
         {
+            CleanupFiles(createdFiles);
             return OperationResult<int>.Fail("ZIP_EXTRACT_ERROR", "Failed to extract archive safely.", ex: ex);
+        }
+    }
+
+    private static void CleanupFiles(IEnumerable<string> paths)
+    {
+        foreach (var p in paths)
+        {
+            try { if (File.Exists(p)) File.Delete(p); } catch { /* ignore cleanup failure */ }
         }
     }
 }

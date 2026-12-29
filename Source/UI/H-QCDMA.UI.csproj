@@ -6,15 +6,19 @@
     <ApplicationIcon>Assets\hqcdma.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <DefineConstants Condition="'$(RuntimeIdentifier)' != '' And $(RuntimeIdentifier.StartsWith('win'))">$(DefineConstants);HQCDMA_WIN_DIRECT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <!-- Include Avalonia.Desktop everywhere for tests/Linux; on win-x64 publish, non-Windows backends are excluded. -->
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" Condition="'$(RuntimeIdentifier)' == '' Or !$(RuntimeIdentifier.StartsWith('win'))" />
+    <PackageReference Include="Avalonia.Win32" Version="11.3.24" Condition="'$(RuntimeIdentifier)' != '' And $(RuntimeIdentifier.StartsWith('win'))" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.24" Condition="'$(RuntimeIdentifier)' != '' And $(RuntimeIdentifier.StartsWith('win'))" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\H-QCDMA.Core.csproj" />

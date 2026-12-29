@@ -6,7 +6,7 @@ on:
       reason:
         description: "Optional note for manual Windows Cloud CI run"
         required: false
-        default: "Manual Phase 4 validation"
+        default: "Audit-fix validation"
   push:
     branches: [ master, main ]
     tags: [ "v*" ]
@@ -91,19 +91,40 @@ jobs:
           }
           if ($errorsFound -gt 0) { throw "PowerShell syntax errors detected in Field Validation Kit ($errorsFound)." }
 
-      - name: Publish Windows x64 Self-Contained (H-QCDMA.exe)
+      - name: Publish Windows x64 Self-Contained (Clean, No Non-Windows Backends)
         shell: pwsh
         run: |
-          dotnet publish Source/UI/H-QCDMA.UI.csproj -c Release -r win-x64 --self-contained true -o Build/Release/win-x64 --nologo "-flp:logfile=BuildLogs\publish.log;verbosity=minimal"
+          dotnet publish Source/UI/H-QCDMA.UI.csproj -c Release -r win-x64 --self-contained true -p:DebugType=portable -p:DebugSymbols=true -o Build/Release/win-x64 --nologo "-flp:logfile=BuildLogs\publish.log;verbosity=minimal"
           if ($LASTEXITCODE -ne 0) { throw "Publish failed with exit code $LASTEXITCODE" }
 
-      - name: Verify Portable H-QCDMA.exe Self-Test & SHA-256
+          # Separate debug symbols (.pdb) out of release directory into dedicated symbols folder.
+          New-Item -ItemType Directory -Force -Path "symbols" | Out-Null
+          $pdbs = Get-ChildItem -Path "Build\Release\win-x64" -Filter "*.pdb" -Recurse
+          foreach ($pdb in $pdbs) {
+            Copy-Item $pdb.FullName -Destination "symbols\$($pdb.Name)" -Force
+            Remove-Item $pdb.FullName -Force
+          }
+
+          # Fail if any forbidden non-Windows Avalonia assembly or .pdb slipped into win-x64 publish output.
+          $forbidden = @("Avalonia.FreeDesktop.dll", "Avalonia.X11.dll", "Avalonia.Native.dll", "Tmds.DBus.Protocol.dll")
+          foreach ($f in $forbidden) {
+            if (Test-Path "Build\Release\win-x64\$f") { throw "Forbidden non-Windows assembly found in win-x64 publish: $f" }
+          }
+          if ((Get-ChildItem -Path "Build\Release\win-x64" -Filter "*.pdb" -Recurse).Count -gt 0) {
+            throw "Debug .pdb files remained in Build\Release\win-x64!"
+          }
+          Write-Host "Clean win-x64 publish verified (0 .pdb, 0 Linux/macOS Avalonia DLLs)." -ForegroundColor Green
+
+      - name: Verify Portable H-QCDMA.exe Real Self-Test & SHA-256
         shell: pwsh
         run: |
           $exe = Join-Path $PWD "Build\Release\win-x64\H-QCDMA.exe"
           if (!(Test-Path $exe)) { throw "H-QCDMA.exe not found!" }
-          $proc = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          $outFile = Join-Path $env:RUNNER_TEMP "selftest-stdout.txt"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outFile
+          Get-Content $outFile
           if ($proc.ExitCode -ne 0) { throw "H-QCDMA.exe --self-test exited with code $($proc.ExitCode)" }
+          if (!(Select-String -Path $outFile -Pattern "HQCDMA_SELF_TEST_OK" -Quiet)) { throw "Expected HQCDMA_SELF_TEST_OK missing!" }
           Get-FileHash $exe -Algorithm SHA256 | Format-List
 
       - name: Build Inno Setup Installer (H-QCDMA-Setup.exe)
@@ -121,9 +142,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           $setup = Join-Path $PWD "Installer\H-QCDMA-Setup.exe"
           if (!(Test-Path $setup)) { throw "H-QCDMA-Setup.exe was not generated!" }
+          (Get-Item $setup).VersionInfo | Format-List ProductName,FileVersion,CompanyName,LegalCopyright,OriginalFilename,FileDescription
           Get-FileHash $setup -Algorithm SHA256 | Format-List
 
-      - name: Smoke Test Clean Silent Install, Startup & Uninstall
+      - name: Smoke Test Clean Silent Install, Real Self-Test & Uninstall
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "hqcdma-clean"
@@ -140,9 +162,9 @@ jobs:
           if ($un.ExitCode -ne 0) { throw "Uninstaller exited with code $($un.ExitCode)" }
           Start-Sleep -Seconds 2
           if (Test-Path $installedExe) { throw "H-QCDMA.exe still exists after uninstall!" }
-          "Clean install, self-test startup, and clean uninstall PASSED." | Tee-Object -FilePath "BuildLogs\installer-smoke-test.log"
+          "Clean install, real self-test startup, and clean uninstall PASSED." | Tee-Object -FilePath "BuildLogs\installer-smoke-test.log"
 
-      - name: Package Portable ZIP, Field Validation Kit ZIP, Checksums & Summary
+      - name: Package Portable ZIP, Field Validation Kit ZIP, Symbols ZIP & Exact SHA256SUMS
         shell: pwsh
         run: |
           $ver = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "v1.0.0" }
@@ -151,24 +173,40 @@ jobs:
           $portableZip = "release-assets\H-QCDMA-$ver-win-x64-portable.zip"
           Compress-Archive -Path "Build\Release\win-x64\*" -DestinationPath $portableZip -CompressionLevel Optimal -Force
 
+          # Do NOT ship a standalone orphaned root H-QCDMA.exe apphost stub!
           Copy-Item "Installer\H-QCDMA-Setup.exe" "release-assets\H-QCDMA-Setup.exe" -Force
-          Copy-Item "Build\Release\win-x64\H-QCDMA.exe" "release-assets\H-QCDMA.exe" -Force
 
           $kitZip = "release-assets\H-QCDMA-Field-Validation-Kit.zip"
           Compress-Archive -Path "H-QCDMA-Field-Validation-Kit\*" -DestinationPath $kitZip -CompressionLevel Optimal -Force
 
+          $symbolsZip = "symbols\H-QCDMA-$ver-win-x64-symbols.zip"
+          if ((Get-ChildItem -Path "symbols" -Filter "*.pdb").Count -gt 0) {
+            Compress-Archive -Path "symbols\*.pdb" -DestinationPath $symbolsZip -CompressionLevel Optimal -Force
+          }
+
           $hSetup = (Get-FileHash "release-assets\H-QCDMA-Setup.exe" -Algorithm SHA256).Hash.ToLower()
           $hZip = (Get-FileHash $portableZip -Algorithm SHA256).Hash.ToLower()
-          $hExe = (Get-FileHash "release-assets\H-QCDMA.exe" -Algorithm SHA256).Hash.ToLower()
           $hKit = (Get-FileHash $kitZip -Algorithm SHA256).Hash.ToLower()
 
+          # SHA256SUMS.txt MUST list ONLY files actually included in release-assets!
           @(
             "$hSetup  H-QCDMA-Setup.exe",
             "$hZip  H-QCDMA-$ver-win-x64-portable.zip",
-            "$hExe  H-QCDMA.exe",
             "$hKit  H-QCDMA-Field-Validation-Kit.zip"
           ) | Set-Content -Path "release-assets\SHA256SUMS.txt" -Encoding UTF8
+
           Get-Content "release-assets\SHA256SUMS.txt"
+
+          # Verify every single line in SHA256SUMS.txt matches an existing file in release-assets.
+          foreach ($line in (Get-Content "release-assets\SHA256SUMS.txt")) {
+            $name = ($line -split "\s+", 2)[1].Trim()
+            if (!(Test-Path (Join-Path "release-assets" $name))) {
+              throw "SHA256SUMS.txt references missing file: $name"
+            }
+          }
+          if (Test-Path "release-assets\H-QCDMA.exe") {
+            throw "Orphaned root H-QCDMA.exe stub must NOT be placed in release-assets!"
+          }
 
           $trxTotal = 0; $trxPassed = 0; $trxFailed = 0
           foreach ($trx in (Get-ChildItem -Path "TestResults" -Filter "*.trx")) {
@@ -189,27 +227,34 @@ jobs:
             "- **Commit:** ``$($env:GITHUB_SHA)``",
             "- **Tests:** $trxPassed / $trxTotal passed ($trxFailed failed)",
             '- **NuGet Vulnerabilities:** 0',
-            '- **Installer Smoke Test:** PASSED (silent install -> `--self-test` -> silent uninstall)',
+            '- **Clean Publish Hygiene:** 0 `.pdb` files, 0 Linux/macOS Avalonia DLLs, 0 orphaned root `H-QCDMA.exe`',
+            '- **Installer Smoke Test:** PASSED (silent install -> real `--self-test` -> silent uninstall)',
             '- **GitHub Release Auto-Publish:** DISABLED (manual review required)',
             '',
-            '## SHA-256 Checksums',
+            '## SHA-256 Checksums (Exact Shipped Files)',
             '```',
             "$hSetup  H-QCDMA-Setup.exe",
             "$hZip  H-QCDMA-$ver-win-x64-portable.zip",
-            "$hExe  H-QCDMA.exe",
             "$hKit  H-QCDMA-Field-Validation-Kit.zip",
             '```'
           ) | Set-Content -Path "BuildLogs\WINDOWS_CI_SUMMARY.md" -Encoding UTF8
 
-      - name: Upload Windows Release & Portable Artifacts
+      - name: Upload Windows Release Artifacts (No Orphan Exe, Exact SHA256SUMS)
         uses: actions/upload-artifact@v4
         with:
           name: H-QCDMA-win-x64-artifacts
           path: |
-            release-assets/H-QCDMA.exe
             release-assets/H-QCDMA-Setup.exe
             release-assets/H-QCDMA-*-win-x64-portable.zip
+            release-assets/H-QCDMA-Field-Validation-Kit.zip
             release-assets/SHA256SUMS.txt
+
+      - name: Upload Debug Symbols Artifact (.pdb)
+        uses: actions/upload-artifact@v4
+        with:
+          name: H-QCDMA-win-x64-symbols
+          path: symbols/H-QCDMA-*-win-x64-symbols.zip
+          if-no-files-found: warn
 
       - name: Upload Field Validation Kit Artifact
         uses: actions/upload-artifact@v4

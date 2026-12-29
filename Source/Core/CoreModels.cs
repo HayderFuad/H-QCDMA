@@ -16,8 +16,15 @@ public enum DeviceConnectionState
     Disconnected,
     Connecting,
     Connected,
+    Detected,
     Unauthorized,
+    Authorizing,
     Offline,
+    Recovery,
+    Sideload,
+    Bootloader,
+    Rescue,
+    NoPermissions,
     Error
 }
 
@@ -47,7 +54,9 @@ public sealed record DeviceInfo(
     string? Hardware = null,
     string? Platform = null,
     string? CpuAbi = null,
-    string? VidPid = null)
+    string? VidPid = null,
+    string? PnpClass = null,
+    string? FriendlyDescription = null)
 {
     public DateTimeOffset ObservedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 }

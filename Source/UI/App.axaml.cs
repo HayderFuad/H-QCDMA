@@ -30,7 +30,7 @@ public partial class App : Application
                 : ThemeVariant.Dark;
 
             var history = new OperationHistoryStore(engine.DataDirectory, logger);
-            var profiles = new DeviceProfileStore(engine.DataDirectory);
+            var profiles = new DeviceProfileStore(engine.DataDirectory, logger);
             var runner = new ProcessRunner();
             var parser = new AdbProtocolParser();
             var adb = new AdbTransport(runner, parser, logger, config.Current.CustomAdbPath, TimeSpan.FromSeconds(config.Current.CommandTimeoutSeconds));
@@ -43,8 +43,21 @@ public partial class App : Application
 
             var vm = new MainWindowViewModel(engine, logger, config, history, deviceManager);
             if (!string.IsNullOrWhiteSpace(Program.InitialTab))
-                vm.ActivePage = Program.InitialTab;
+            {
+                var normalizedTab = ProjectFileFormat.NormalizeTab(Program.InitialTab);
+                if (normalizedTab is not null)
+                    vm.ActivePage = normalizedTab;
+                else
+                    logger.Warn("App", $"Invalid --tab argument '{Program.InitialTab}'; falling back to CDMA.");
+            }
+
             desktop.MainWindow = new MainWindow { DataContext = vm };
+            desktop.Exit += (_, _) =>
+            {
+                vm.Dispose();
+                logger.Flush(TimeSpan.FromSeconds(2));
+                logger.Dispose();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

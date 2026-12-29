@@ -138,17 +138,23 @@ public class Phase3ProjectAndHardeningTests
     }
 
     [Fact]
-    public void ProjectFormat_MigratesLegacyV0AndMissingOptionalFields()
+    public void ProjectFormat_RejectsVersionZeroAndNormalizesValidV1MissingOptionalFields()
     {
         var dir = TempDir();
         try
         {
-            var legacyPath = Path.Combine(dir, "legacy.hqproj");
-            File.WriteAllText(legacyPath, "{\"projectName\": \"Old Bench\"}");
-            var load = ProjectFileFormat.Load(legacyPath);
+            var v0Path = Path.Combine(dir, "legacy_v0.hqproj");
+            File.WriteAllText(v0Path, "{\"formatVersion\": 0, \"name\": \"Old Bench\"}");
+            var rejected = ProjectFileFormat.Load(v0Path);
+            Assert.False(rejected.IsSuccess);
+            Assert.Equal("PROJ_INVALID_VERSION", rejected.Error!.Code);
+
+            var v1MinimalPath = Path.Combine(dir, "v1_min.hqproj");
+            File.WriteAllText(v1MinimalPath, "{\"formatVersion\": 1, \"name\": \"Valid Bench\"}");
+            var load = ProjectFileFormat.Load(v1MinimalPath);
             Assert.True(load.IsSuccess, load.Error?.Message);
-            Assert.Equal(ProjectFileFormat.CurrentFormatVersion, load.Value!.FormatVersion);
-            Assert.Equal("Old Bench", load.Value.Name);
+            Assert.Equal(1, load.Value!.FormatVersion);
+            Assert.Equal("Valid Bench", load.Value.Name);
             Assert.Equal("Unknown", load.Value.CreatedBy);
             Assert.NotNull(load.Value.ReferencedPaths);
         }

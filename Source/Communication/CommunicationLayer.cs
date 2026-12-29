@@ -8,7 +8,13 @@ using HQcdma.Security;
 
 namespace HQcdma.Communication;
 
-public sealed record CommandExecutionResult(int ExitCode, string StdOut, string StdErr, bool TimedOut, long DurationMs);
+public sealed record CommandExecutionResult(
+    int ExitCode,
+    string StdOut,
+    string StdErr,
+    bool TimedOut,
+    long DurationMs,
+    bool Canceled = false);
 
 public interface IProcessRunner
 {
@@ -21,10 +27,19 @@ public interface IProcessRunner
 
 /// <summary>
 /// Safe external process runner using ArgumentList (prevents shell command injection),
-/// async piped output capture, timeout handling, and clean termination.
+/// event-based bounded output capture (prevents OOM and daemon pipe deadlocks),
+/// explicit Canceled vs TimedOut reporting, and clean tree termination.
 /// </summary>
 public sealed class ProcessRunner : IProcessRunner
 {
+    public const int DefaultMaxOutputChars = 4 * 1024 * 1024;
+    private readonly int _maxOutputChars;
+
+    public ProcessRunner(int maxOutputChars = DefaultMaxOutputChars)
+    {
+        _maxOutputChars = Math.Max(1024, maxOutputChars);
+    }
+
     public async Task<CommandExecutionResult> RunAsync(
         string executable,
         IReadOnlyList<string> arguments,
@@ -32,6 +47,9 @@ public sealed class ProcessRunner : IProcessRunner
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
+        if (ct.IsCancellationRequested)
+            return new CommandExecutionResult(-1, string.Empty, "Process canceled before start.", false, sw.ElapsedMilliseconds, Canceled: true);
+
         using var process = new Process();
         process.StartInfo = new ProcessStartInfo
         {
@@ -64,18 +82,38 @@ public sealed class ProcessRunner : IProcessRunner
         var stderrBuilder = new StringBuilder();
         var stdoutLock = new object();
         var stderrLock = new object();
+        bool stdoutTruncated = false;
+        bool stderrTruncated = false;
         var stdoutClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stderrClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         process.OutputDataReceived += (_, e) =>
         {
             if (e.Data is null) { stdoutClosed.TrySetResult(); return; }
-            lock (stdoutLock) { stdoutBuilder.AppendLine(e.Data); }
+            lock (stdoutLock)
+            {
+                if (stdoutBuilder.Length < _maxOutputChars)
+                    stdoutBuilder.AppendLine(e.Data);
+                else if (!stdoutTruncated)
+                {
+                    stdoutTruncated = true;
+                    stdoutBuilder.AppendLine("[OUTPUT TRUNCATED]");
+                }
+            }
         };
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) { stderrClosed.TrySetResult(); return; }
-            lock (stderrLock) { stderrBuilder.AppendLine(e.Data); }
+            lock (stderrLock)
+            {
+                if (stderrBuilder.Length < _maxOutputChars)
+                    stderrBuilder.AppendLine(e.Data);
+                else if (!stderrTruncated)
+                {
+                    stderrTruncated = true;
+                    stderrBuilder.AppendLine("[OUTPUT TRUNCATED]");
+                }
+            }
         };
 
         process.BeginOutputReadLine();
@@ -106,8 +144,15 @@ public sealed class ProcessRunner : IProcessRunner
             try { process.CancelOutputRead(); } catch { /* ignore */ }
             try { process.CancelErrorRead(); } catch { /* ignore */ }
 
-            bool timedOut = !ct.IsCancellationRequested;
-            return new CommandExecutionResult(-1, string.Empty, timedOut ? "Process timed out." : "Process canceled.", timedOut, sw.ElapsedMilliseconds);
+            bool canceled = ct.IsCancellationRequested;
+            bool timedOut = !canceled;
+            return new CommandExecutionResult(
+                -1,
+                string.Empty,
+                timedOut ? "Process timed out." : "Process canceled.",
+                timedOut,
+                sw.ElapsedMilliseconds,
+                Canceled: canceled);
         }
     }
 }
@@ -122,11 +167,12 @@ public interface IDeviceTransport
 
 public sealed class AdbTransport : IDeviceTransport
 {
+    private sealed record SettingsSnapshot(string AdbOverride, TimeSpan Timeout);
+
     private readonly IProcessRunner _runner;
     private readonly AdbProtocolParser _parser;
     private readonly IAppLogger _logger;
-    private string _adbOverride;
-    private TimeSpan _timeout;
+    private volatile SettingsSnapshot _settings;
 
     public string TransportName => "ADB";
     public bool IsSimulated => false;
@@ -136,43 +182,69 @@ public sealed class AdbTransport : IDeviceTransport
         _runner = runner;
         _parser = parser;
         _logger = logger;
-        _adbOverride = adbOverride?.Trim() ?? string.Empty;
-        _timeout = timeout ?? TimeSpan.FromSeconds(30);
+        _settings = new SettingsSnapshot(adbOverride?.Trim() ?? string.Empty, timeout ?? TimeSpan.FromSeconds(30));
     }
 
     public void UpdateSettings(string? adbOverride, TimeSpan timeout)
     {
-        _adbOverride = adbOverride?.Trim() ?? string.Empty;
-        _timeout = timeout;
+        _settings = new SettingsSnapshot(adbOverride?.Trim() ?? string.Empty, timeout);
     }
 
     public string? ResolveAdbExecutable()
     {
-        if (!string.IsNullOrWhiteSpace(_adbOverride) && File.Exists(_adbOverride))
-            return Path.GetFullPath(_adbOverride);
+        var snap = _settings;
+        if (!string.IsNullOrWhiteSpace(snap.AdbOverride) && File.Exists(snap.AdbOverride))
+            return Path.GetFullPath(snap.AdbOverride);
 
         var exeName = OperatingSystem.IsWindows() ? "adb.exe" : "adb";
-        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+
+        foreach (var candidate in GetCandidateAdbPaths(exeName))
         {
             try
             {
-                var candidate = Path.Combine(dir.Trim(), exeName);
-                if (File.Exists(candidate))
-                    return candidate;
+                if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
+                    return Path.GetFullPath(candidate);
             }
-            catch { /* skip invalid PATH entry */ }
-        }
-
-        // Common Android SDK fallback paths
-        var sdk = Environment.GetEnvironmentVariable("ANDROID_HOME") ?? Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT");
-        if (!string.IsNullOrWhiteSpace(sdk))
-        {
-            var candidate = Path.Combine(sdk, "platform-tools", exeName);
-            if (File.Exists(candidate))
-                return candidate;
+            catch { /* skip invalid candidate */ }
         }
         return null;
+    }
+
+    private static IEnumerable<string> GetCandidateAdbPaths(string exeName)
+    {
+        // 1. App directory / bundled subfolder
+        if (!string.IsNullOrWhiteSpace(AppContext.BaseDirectory))
+        {
+            yield return Path.Combine(AppContext.BaseDirectory, exeName);
+            yield return Path.Combine(AppContext.BaseDirectory, "platform-tools", exeName);
+        }
+
+        // 2. PATH entries
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            yield return Path.Combine(dir.Trim(), exeName);
+
+        // 3. Check BOTH ANDROID_HOME and ANDROID_SDK_ROOT (falling through if first lacks adb)
+        var androidHome = Environment.GetEnvironmentVariable("ANDROID_HOME");
+        if (!string.IsNullOrWhiteSpace(androidHome))
+            yield return Path.Combine(androidHome.Trim(), "platform-tools", exeName);
+
+        var androidSdkRoot = Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT");
+        if (!string.IsNullOrWhiteSpace(androidSdkRoot))
+            yield return Path.Combine(androidSdkRoot.Trim(), "platform-tools", exeName);
+
+        // 4. Standard OS SDK locations
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+            yield return Path.Combine(localAppData, "Android", "Sdk", "platform-tools", exeName);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrWhiteSpace(home))
+                yield return Path.Combine(home, "Android", "Sdk", "platform-tools", exeName);
+            yield return "/opt/android-sdk/platform-tools/adb";
+        }
     }
 
     public async Task<OperationResult<IReadOnlyList<DeviceInfo>>> EnumerateDevicesAsync(CancellationToken ct = default)
@@ -180,11 +252,13 @@ public sealed class AdbTransport : IDeviceTransport
         var adb = ResolveAdbExecutable();
         if (adb is null)
         {
-            _logger.Warn("ADB", "adb executable not found on PATH or configured override.");
+            _logger.Warn("ADB", "adb executable not found on PATH or standard SDK folders.");
             return OperationResult<IReadOnlyList<DeviceInfo>>.Fail("ADB_NOT_FOUND", "ADB executable (adb/adb.exe) was not found. Configure its path in Settings.");
         }
 
-        var res = await _runner.RunAsync(adb, new[] { "devices", "-l" }, _timeout, ct).ConfigureAwait(false);
+        var res = await _runner.RunAsync(adb, new[] { "devices", "-l" }, _settings.Timeout, ct).ConfigureAwait(false);
+        if (res.Canceled)
+            return OperationResult<IReadOnlyList<DeviceInfo>>.Fail("CANCELED", "ADB device enumeration was canceled.");
         if (res.TimedOut)
             return OperationResult<IReadOnlyList<DeviceInfo>>.Fail("ADB_TIMEOUT", "ADB device enumeration timed out.");
         if (res.ExitCode != 0)
@@ -205,7 +279,9 @@ public sealed class AdbTransport : IDeviceTransport
         if (!serialCheck.IsSuccess)
             return OperationResult<DeviceInfo>.Fail(serialCheck.Error!.Code, serialCheck.Error.Message);
 
-        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "shell", "getprop" }, _timeout, ct).ConfigureAwait(false);
+        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "shell", "getprop" }, _settings.Timeout, ct).ConfigureAwait(false);
+        if (res.Canceled)
+            return OperationResult<DeviceInfo>.Fail("CANCELED", "Reading device properties was canceled.");
         if (res.TimedOut)
             return OperationResult<DeviceInfo>.Fail("ADB_TIMEOUT", "Reading device properties timed out.");
         if (res.ExitCode != 0)
@@ -271,6 +347,8 @@ public sealed class AdbTransport : IDeviceTransport
 
         _logger.Info("ADB", "Starting APK installation.", $"serial={serialCheck.Value}, apk={Path.GetFileName(apkCheck.Value!)}");
         var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "install", "-r", apkCheck.Value! }, installTimeout, ct).ConfigureAwait(false);
+        if (res.Canceled)
+            return OperationResult<string>.Fail("CANCELED", "APK installation was canceled.");
         if (res.TimedOut)
             return OperationResult<string>.Fail("INSTALL_TIMEOUT", "Installation timed out or could not be completed.");
 
@@ -288,7 +366,9 @@ public sealed class AdbTransport : IDeviceTransport
             return OperationResult<string>.Fail(serialCheck.Error!.Code, serialCheck.Error.Message);
 
         _logger.Info("ADB", "Sending reboot command to authorized device.", $"serial={serialCheck.Value}");
-        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "reboot" }, _timeout, ct).ConfigureAwait(false);
+        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "reboot" }, _settings.Timeout, ct).ConfigureAwait(false);
+        if (res.Canceled)
+            return OperationResult<string>.Fail("CANCELED", "Reboot command was canceled.");
         if (res.TimedOut)
             return OperationResult<string>.Fail("ADB_TIMEOUT", "Reboot command timed out.");
         if (res.ExitCode != 0)
@@ -303,7 +383,9 @@ public sealed class AdbTransport : IDeviceTransport
         if (adb is null)
             return OperationResult<string>.Fail("ADB_NOT_FOUND", "ADB executable (adb/adb.exe) was not found.");
 
-        var res = await _runner.RunAsync(adb, new[] { "version" }, _timeout, ct).ConfigureAwait(false);
+        var res = await _runner.RunAsync(adb, new[] { "version" }, _settings.Timeout, ct).ConfigureAwait(false);
+        if (res.Canceled)
+            return OperationResult<string>.Fail("CANCELED", "ADB version query was canceled.");
         if (res.TimedOut)
             return OperationResult<string>.Fail("ADB_TIMEOUT", "ADB version query timed out.");
 
@@ -323,7 +405,9 @@ public sealed class AdbTransport : IDeviceTransport
         if (!serialCheck.IsSuccess)
             return OperationResult<DeviceConnectionState>.Fail(serialCheck.Error!.Code, serialCheck.Error.Message);
 
-        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "get-state" }, _timeout, ct).ConfigureAwait(false);
+        var res = await _runner.RunAsync(adb, new[] { "-s", serialCheck.Value!, "get-state" }, _settings.Timeout, ct).ConfigureAwait(false);
+        if (res.Canceled)
+            return OperationResult<DeviceConnectionState>.Fail("CANCELED", "ADB state query was canceled.");
         if (res.TimedOut)
             return OperationResult<DeviceConnectionState>.Fail("ADB_TIMEOUT", "ADB state query timed out.");
 
@@ -346,15 +430,64 @@ public sealed class SerialPortScanner : IDeviceTransport
     {
         try
         {
+            var enrichedByPort = new Dictionary<string, (string Friendly, string? Mfg, string? VidPid)>(StringComparer.OrdinalIgnoreCase);
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    foreach (var pnp in WindowsSetupApiEnumerator.EnumeratePresent(ct))
+                    {
+                        if (!string.Equals(pnp.PnpClass, "Ports", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(pnp.PnpClass, "Modem", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var port = UsbDeviceScanner.ExtractComPortFromName(pnp.FriendlyName);
+                        if (!string.IsNullOrWhiteSpace(port))
+                            enrichedByPort[port] = (pnp.FriendlyName, string.IsNullOrWhiteSpace(pnp.Manufacturer) ? null : pnp.Manufacturer, UsbDeviceScanner.TryExtractVidPid(pnp.InstanceId));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn("Serial", "Unable to enrich COM ports with PnP descriptions.", ex.Message);
+                }
+            }
+
             var ports = SerialPort.GetPortNames()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                .Select(p => new DeviceInfo(
-                    Id: p,
-                    DisplayName: $"Serial Port ({p})",
-                    Transport: DeviceTransportKind.SerialPort,
-                    State: DeviceConnectionState.Disconnected,
-                    PortOrEndpoint: p,
-                    IsSimulatedTestDevice: false))
+                .Select(p =>
+                {
+                    string display = $"Serial Port ({p})";
+                    string? mfg = null;
+                    string? vidPid = null;
+                    string? desc = null;
+                    var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                    if (enrichedByPort.TryGetValue(p, out var info))
+                    {
+                        display = info.Friendly;
+                        desc = info.Friendly;
+                        mfg = info.Mfg;
+                        vidPid = info.VidPid;
+                        if (info.Friendly.Contains("Active Management Technology", StringComparison.OrdinalIgnoreCase)
+                            || info.Friendly.Contains("SOL (", StringComparison.OrdinalIgnoreCase))
+                        {
+                            extra["portRole"] = "System / Intel AMT SOL (not a mobile phone)";
+                        }
+                    }
+
+                    return new DeviceInfo(
+                        Id: p,
+                        DisplayName: display,
+                        Transport: DeviceTransportKind.SerialPort,
+                        State: DeviceConnectionState.Detected,
+                        Manufacturer: mfg,
+                        PortOrEndpoint: p,
+                        IsSimulatedTestDevice: false,
+                        VidPid: vidPid,
+                        PnpClass: "Ports",
+                        FriendlyDescription: desc,
+                        AdditionalProperties: extra);
+                })
                 .ToArray();
 
             _logger.Info("Serial", $"Detected {ports.Length} serial/COM port(s).");
@@ -368,7 +501,9 @@ public sealed class SerialPortScanner : IDeviceTransport
     }
 
     public Task<OperationResult<DeviceInfo>> ReadDeviceInfoAsync(DeviceInfo target, CancellationToken ct = default)
-        => Task.FromResult(OperationResult<DeviceInfo>.Ok(target));
+        => Task.FromResult(OperationResult<DeviceInfo>.Fail(
+            "UNSUPPORTED_OPERATION",
+            "Passive serial port info is unavailable without an explicit read-only AT probe (use 'Probe Selected Serial / COM Port')."));
 }
 
 /// <summary>

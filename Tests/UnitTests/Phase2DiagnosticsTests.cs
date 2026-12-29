@@ -80,7 +80,7 @@ public class Phase2DiagnosticsTests
         Assert.Single(one);
         Assert.Equal("05C6:9091", one[0].VidPid);
         Assert.Equal(DeviceTransportKind.Usb, one[0].Transport);
-        Assert.Equal(DeviceConnectionState.Connected, one[0].State);
+        Assert.Equal(DeviceConnectionState.Detected, one[0].State);
 
         const string array = """
             [

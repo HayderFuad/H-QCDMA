@@ -25,10 +25,12 @@ public sealed class DeviceManagerService
     private readonly object _stateGate = new();
     private List<DeviceInfo> _devices = new();
     private List<string> _lastDisconnectedIds = new();
+    private List<string> _lastScanHints = new();
     private DeviceInfo? _selectedDevice;
 
     public event EventHandler? DevicesChanged;
     public event EventHandler? HistoryChanged;
+    public event EventHandler? ProfilesChanged;
 
     public IReadOnlyList<DeviceInfo> Devices
     {
@@ -38,10 +40,15 @@ public sealed class DeviceManagerService
     {
         get { lock (_stateGate) { return _lastDisconnectedIds.ToArray(); } }
     }
+    public IReadOnlyList<string> LastScanHints
+    {
+        get { lock (_stateGate) { return _lastScanHints.ToArray(); } }
+    }
     public DeviceInfo? SelectedDevice
     {
         get { lock (_stateGate) { return _selectedDevice; } }
     }
+    public IReadOnlyList<DeviceProfile> SavedProfiles => _profiles.GetAll();
     public bool IsTestModeActive => _config.Current.ExplicitTestModeEnabled;
     public string? ResolvedAdbPath => _adb.ResolveAdbExecutable();
 
@@ -89,7 +96,7 @@ public sealed class DeviceManagerService
         lock (_stateGate)
         {
             previousConnected = _devices
-                .Where(d => d.State == DeviceConnectionState.Connected && !d.IsSimulatedTestDevice)
+                .Where(d => d.State is DeviceConnectionState.Connected or DeviceConnectionState.Detected && !d.IsSimulatedTestDevice)
                 .Select(d => d.Id)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
@@ -99,27 +106,56 @@ public sealed class DeviceManagerService
 
         try
         {
-            var adbRes = await _adb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+            // Execute independent transport scanners concurrently for fast UI response.
+            var adbTask = _adb.EnumerateDevicesAsync(ct);
+            var serialTask = _serial.EnumerateDevicesAsync(ct);
+            var usbTask = _usb.EnumerateDevicesAsync(ct);
+            var testTask = _config.Current.ExplicitTestModeEnabled
+                ? _testTransport.EnumerateDevicesAsync(ct)
+                : Task.FromResult(OperationResult<IReadOnlyList<DeviceInfo>>.Ok(Array.Empty<DeviceInfo>()));
+
+            await Task.WhenAll(adbTask, serialTask, usbTask, testTask).ConfigureAwait(false);
+
+            var adbRes = await adbTask.ConfigureAwait(false);
             if (adbRes.IsSuccess && adbRes.Value is not null)
                 discovered.AddRange(adbRes.Value);
-            else if (adbRes.Error is not null)
+            else if (adbRes.Error is not null && adbRes.Error.Code != "CANCELED")
                 warnings.Add(adbRes.Error.Message);
 
-            var serialRes = await _serial.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+            var serialRes = await serialTask.ConfigureAwait(false);
+            var serialPortIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (serialRes.IsSuccess && serialRes.Value is not null)
+            {
                 discovered.AddRange(serialRes.Value);
-            else if (serialRes.Error is not null)
+                foreach (var sp in serialRes.Value)
+                    serialPortIds.Add(sp.Id);
+            }
+            else if (serialRes.Error is not null && serialRes.Error.Code != "CANCELED")
                 warnings.Add(serialRes.Error.Message);
 
-            var usbRes = await _usb.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+            var usbRes = await usbTask.ConfigureAwait(false);
             if (usbRes.IsSuccess && usbRes.Value is not null)
-                discovered.AddRange(usbRes.Value);
-            else if (usbRes.Error is not null && usbRes.Error.Code != "USB_SYSFS_UNAVAILABLE")
+            {
+                foreach (var u in usbRes.Value)
+                {
+                    // Correlate/deduplicate USB Ports entries already represented by enriched SerialPortScanner entries.
+                    var comPort = UsbDeviceScanner.ExtractComPortFromName(u.DisplayName);
+                    if (string.Equals(u.PnpClass, "Ports", StringComparison.OrdinalIgnoreCase)
+                        && comPort is not null
+                        && serialPortIds.Contains(comPort))
+                        continue;
+
+                    discovered.Add(u);
+                }
+            }
+            else if (usbRes.Error is not null && usbRes.Error.Code is not ("USB_SYSFS_UNAVAILABLE" or "CANCELED"))
+            {
                 warnings.Add(usbRes.Error.Message);
+            }
 
             if (_config.Current.ExplicitTestModeEnabled)
             {
-                var simRes = await _testTransport.EnumerateDevicesAsync(ct).ConfigureAwait(false);
+                var simRes = await testTask.ConfigureAwait(false);
                 if (simRes.IsSuccess && simRes.Value is not null)
                     discovered.AddRange(simRes.Value);
                 _logger.Warn("DeviceManager", "[TEST MODE] Simulated reference device included because Explicit Test Mode is enabled.");
@@ -130,28 +166,42 @@ public sealed class DeviceManagerService
             return OperationResult<IReadOnlyList<DeviceInfo>>.Fail("CANCELED", "Device scan was canceled.");
         }
 
+        // Log every scan warning consistently to StructuredLogger so .jsonl and history.json match.
+        foreach (var w in warnings)
+            _logger.Warn("DeviceManager", $"Scan warning: {w}");
+
+        var hints = UsbDeviceScanner.BuildScanHints(discovered);
+        foreach (var h in hints)
+            _logger.Info("DeviceManager", h);
+
         var currentIds = discovered.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var lostIds = previousConnected.Where(id => !currentIds.Contains(id)).ToList();
         foreach (var lostId in lostIds)
-            _logger.Warn("DeviceManager", $"Previously connected device disconnected: {lostId}");
+            _logger.Warn("DeviceManager", $"Previously connected/detected device disconnected: {lostId}");
 
         IReadOnlyList<DeviceInfo> snapshot;
         lock (_stateGate)
         {
             _lastDisconnectedIds = lostIds;
+            _lastScanHints = hints.ToList();
             _devices = discovered;
             if (_selectedDevice is not null)
                 _selectedDevice = _devices.FirstOrDefault(d => string.Equals(d.Id, _selectedDevice.Id, StringComparison.OrdinalIgnoreCase));
             _selectedDevice ??= _devices.FirstOrDefault(d => d.Transport == DeviceTransportKind.Adb && d.State == DeviceConnectionState.Connected)
                 ?? _devices.FirstOrDefault(d => d.State == DeviceConnectionState.Connected)
+                ?? _devices.FirstOrDefault(d => d.Transport == DeviceTransportKind.Usb && UsbDeviceScanner.IsLikelyMobilePhone(d))
                 ?? _devices.FirstOrDefault();
             snapshot = _devices.ToArray();
         }
 
-        foreach (var d in snapshot.Where(x => !x.IsSimulatedTestDevice))
+        bool profilesUpdated = false;
+        foreach (var d in snapshot.Where(x => !x.IsSimulatedTestDevice && (x.Transport == DeviceTransportKind.Adb || (x.Transport == DeviceTransportKind.Usb && UsbDeviceScanner.IsLikelyMobilePhone(x)))))
         {
-            _profiles.Upsert(new DeviceProfile(d.Id, d.DisplayName, d.Manufacturer, d.Model, null, d.ObservedAtUtc));
+            if (_profiles.Upsert(new DeviceProfile(d.Id, d.DisplayName, d.Manufacturer, d.Model ?? d.VidPid, d.PnpClass, d.ObservedAtUtc)).IsSuccess)
+                profilesUpdated = true;
         }
+        if (profilesUpdated)
+            ProfilesChanged?.Invoke(this, EventArgs.Empty);
 
         RecordOperation("ScanDevices", "All Transports", true,
             warnings.Count == 0
@@ -178,6 +228,7 @@ public sealed class DeviceManagerService
         {
             DeviceTransportKind.Adb => await _adb.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false),
             DeviceTransportKind.TestModeSimulated => await _testTransport.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false),
+            DeviceTransportKind.Usb => await _usb.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false),
             _ => await _serial.ReadDeviceInfoAsync(target, ct).ConfigureAwait(false)
         };
 
@@ -235,45 +286,54 @@ public sealed class DeviceManagerService
     public async Task<OperationResult<string>> InstallApkAsync(string apkPath, CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        if (_selectedDevice is null)
+        DeviceInfo? target;
+        lock (_stateGate) { target = _selectedDevice; }
+
+        if (target is null)
             return OperationResult<string>.Fail("NO_DEVICE_SELECTED", "Connect and select an authorized Android device first.");
 
         var apkValidation = InputValidator.ValidateApkPath(apkPath);
         if (!apkValidation.IsSuccess)
         {
-            RecordOperation("InstallApk", apkPath ?? "(empty)", false, apkValidation.Error!.Message, sw.ElapsedMilliseconds, _selectedDevice.IsSimulatedTestDevice, apkValidation.Error.Code);
+            RecordOperation("InstallApk", apkPath ?? "(empty)", false, apkValidation.Error!.Message, sw.ElapsedMilliseconds, target.IsSimulatedTestDevice, apkValidation.Error.Code);
             return OperationResult<string>.Fail(apkValidation.Error.Code, apkValidation.Error.Message);
         }
 
-        if (_selectedDevice.IsSimulatedTestDevice)
+        if (target.IsSimulatedTestDevice)
         {
             var sha = await IntegrityService.ComputeFileSha256HexAsync(apkValidation.Value!, ct).ConfigureAwait(false);
             var msg = $"[TEST MODE] Validated APK ({Path.GetFileName(apkValidation.Value!)}, SHA-256 {sha[..12]}...). No real device was modified.";
             _logger.Warn("APK", msg);
-            RecordOperation("InstallApk", _selectedDevice.Id, true, msg, sw.ElapsedMilliseconds, true);
+            RecordOperation("InstallApk", target.Id, true, msg, sw.ElapsedMilliseconds, true);
             return OperationResult<string>.Ok(msg);
         }
 
-        if (_selectedDevice.Transport != DeviceTransportKind.Adb)
+        if (target.Transport != DeviceTransportKind.Adb)
             return OperationResult<string>.Fail("UNSUPPORTED_TRANSPORT", "APK installation is only supported for connected ADB devices.");
-        if (_selectedDevice.State != DeviceConnectionState.Connected)
-            return OperationResult<string>.Fail("DEVICE_NOT_READY", $"Device state is {_selectedDevice.State}. Authorize USB debugging and retry.");
+        if (target.State != DeviceConnectionState.Connected)
+            return OperationResult<string>.Fail("DEVICE_NOT_READY", $"Device state is {target.State}. Authorize USB debugging and retry.");
 
-        var res = await _adb.InstallApkAsync(_selectedDevice.Id, apkValidation.Value!, TimeSpan.FromSeconds(_config.Current.ApkInstallTimeoutSeconds), ct).ConfigureAwait(false);
-        RecordOperation("InstallApk", _selectedDevice.Id, res.IsSuccess,
+        var res = await _adb.InstallApkAsync(target.Id, apkValidation.Value!, TimeSpan.FromSeconds(_config.Current.ApkInstallTimeoutSeconds), ct).ConfigureAwait(false);
+        RecordOperation("InstallApk", target.Id, res.IsSuccess,
             res.IsSuccess ? $"Installed {Path.GetFileName(apkValidation.Value!)}" : res.Error!.Message,
             sw.ElapsedMilliseconds, false, res.Error?.Code);
         return res;
     }
 
-    public async Task<OperationResult<MaintenanceSummary>> RunMaintenanceAsync(string directoryPath, bool removeBadFiles, CancellationToken ct = default)
+    public async Task<OperationResult<MaintenanceSummary>> RunMaintenanceAsync(
+        string directoryPath,
+        bool removeBadFiles,
+        CancellationToken ct = default,
+        IReadOnlyDictionary<string, string>? expectedSha256ByFileName = null,
+        bool recursive = false,
+        TimeSpan? minTempAgeToDelete = null)
     {
         var sw = Stopwatch.StartNew();
-        var res = await _maintenance.RunAsync(directoryPath, null, removeBadFiles, ct).ConfigureAwait(false);
+        var res = await _maintenance.RunAsync(directoryPath, expectedSha256ByFileName, removeBadFiles, ct, recursive, minTempAgeToDelete).ConfigureAwait(false);
         if (res.IsSuccess && res.Value is not null)
         {
             var s = res.Value;
-            var msg = $"Maintenance finished. checked={s.Checked} verified={s.Verified} removed={s.Removed} (dryRun={!removeBadFiles})";
+            var msg = $"Maintenance finished. checked={s.Checked} hashed={s.Hashed} verified={s.Verified} removed={s.Removed} skippedActive={s.SkippedActive} errors={s.SkippedErrors} (dryRun={!removeBadFiles})";
             _logger.Info("Maintenance", msg, directoryPath);
             RecordOperation("Maintenance", directoryPath, true, msg, sw.ElapsedMilliseconds, false);
         }
@@ -284,34 +344,43 @@ public sealed class DeviceManagerService
         return res;
     }
 
-    public async Task<OperationResult<SerialProbeResult>> ProbeSelectedSerialPortAsync(bool queryReadOnlyAti, CancellationToken ct = default)
+    public async Task<OperationResult<SerialProbeResult>> ProbeSelectedSerialPortAsync(
+        bool queryReadOnlyAti,
+        CancellationToken ct = default,
+        bool dtrEnable = false,
+        bool rtsEnable = false)
     {
         var sw = Stopwatch.StartNew();
-        if (_selectedDevice is null)
+        DeviceInfo? target;
+        lock (_stateGate) { target = _selectedDevice; }
+
+        if (target is null)
             return OperationResult<SerialProbeResult>.Fail("NO_PORT_SELECTED", "Select a serial/COM port first.");
 
-        if (_selectedDevice.IsSimulatedTestDevice)
+        if (target.IsSimulatedTestDevice)
         {
             var sim = new SerialProbeResult(
-                _selectedDevice.Id, _config.Current.SerialBaudRate, false, null, null, null, null,
+                target.Id, _config.Current.SerialBaudRate, false, null, null, null, null,
                 "[TEST MODE] Simulated device cannot be opened as a physical serial port.");
-            RecordOperation("SerialProbe", _selectedDevice.Id, true, sim.Message, sw.ElapsedMilliseconds, true);
+            RecordOperation("SerialProbe", target.Id, true, sim.Message, sw.ElapsedMilliseconds, true);
             return OperationResult<SerialProbeResult>.Ok(sim);
         }
 
-        if (_selectedDevice.Transport != DeviceTransportKind.SerialPort)
+        if (target.Transport != DeviceTransportKind.SerialPort)
             return OperationResult<SerialProbeResult>.Fail("NOT_SERIAL_PORT", "Selected item is not a serial/COM port.");
 
         var svc = new SerialDiagnosticsService(_logger);
         var res = await svc.ProbeAsync(
-            _selectedDevice.Id,
+            target.Id,
             _config.Current.SerialBaudRate,
             queryReadOnlyAti,
-            TimeSpan.FromSeconds(Math.Min(_config.Current.CommandTimeoutSeconds, 10)),
-            ct).ConfigureAwait(false);
+            TimeSpan.FromSeconds(_config.Current.CommandTimeoutSeconds),
+            ct,
+            dtrEnable,
+            rtsEnable).ConfigureAwait(false);
 
-        RecordOperation("SerialProbe", _selectedDevice.Id, res.IsSuccess,
-            res.IsSuccess ? $"Probed {_selectedDevice.Id} @ {_config.Current.SerialBaudRate} baud." : res.Error!.Message,
+        RecordOperation("SerialProbe", target.Id, res.IsSuccess,
+            res.IsSuccess ? $"Probed {target.Id} @ {_config.Current.SerialBaudRate} baud." : res.Error!.Message,
             sw.ElapsedMilliseconds, false, res.Error?.Code);
         return res;
     }
@@ -321,19 +390,23 @@ public sealed class DeviceManagerService
         var sw = Stopwatch.StartNew();
         if (!userConfirmed)
             return OperationResult<string>.Fail("CONFIRMATION_REQUIRED", "Explicit user confirmation is required before rebooting a device.");
-        if (_selectedDevice is null)
+
+        DeviceInfo? target;
+        lock (_stateGate) { target = _selectedDevice; }
+
+        if (target is null)
             return OperationResult<string>.Fail("NO_DEVICE_SELECTED", "Select an authorized ADB device first.");
-        if (_selectedDevice.IsSimulatedTestDevice)
+        if (target.IsSimulatedTestDevice)
         {
             var msg = "[TEST MODE] Reboot skipped — no real hardware device is connected.";
-            RecordOperation("RebootDevice", _selectedDevice.Id, true, msg, sw.ElapsedMilliseconds, true);
+            RecordOperation("RebootDevice", target.Id, true, msg, sw.ElapsedMilliseconds, true);
             return OperationResult<string>.Ok(msg);
         }
-        if (_selectedDevice.Transport != DeviceTransportKind.Adb || _selectedDevice.State != DeviceConnectionState.Connected)
+        if (target.Transport != DeviceTransportKind.Adb || target.State != DeviceConnectionState.Connected)
             return OperationResult<string>.Fail("DEVICE_NOT_READY", "Reboot requires a connected, authorized ADB device.");
 
-        var res = await _adb.RebootAsync(_selectedDevice.Id, ct).ConfigureAwait(false);
-        RecordOperation("RebootDevice", _selectedDevice.Id, res.IsSuccess,
+        var res = await _adb.RebootAsync(target.Id, ct).ConfigureAwait(false);
+        RecordOperation("RebootDevice", target.Id, res.IsSuccess,
             res.IsSuccess ? "Reboot command sent." : res.Error!.Message,
             sw.ElapsedMilliseconds, false, res.Error?.Code);
         return res;

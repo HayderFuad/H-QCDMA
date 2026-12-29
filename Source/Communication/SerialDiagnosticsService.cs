@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO.Ports;
+using System.Text;
 using HQcdma.Core;
 using HQcdma.Logging;
 using HQcdma.Security;
@@ -49,7 +51,9 @@ public sealed class SerialDiagnosticsService
         int baudRate,
         bool queryReadOnlyAti,
         TimeSpan timeout,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool dtrEnable = false,
+        bool rtsEnable = false)
     {
         var check = InputValidator.ValidateSerialPortName(portName);
         if (!check.IsSuccess)
@@ -58,103 +62,112 @@ public sealed class SerialDiagnosticsService
         if (!IsSupportedBaudRate(baudRate))
             return OperationResult<SerialProbeResult>.Fail("INVALID_BAUD", $"Unsupported serial baud rate: {baudRate}");
 
-        if (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromSeconds(60))
-            return OperationResult<SerialProbeResult>.Fail("INVALID_TIMEOUT", "Serial probe timeout must be between 1 ms and 60 seconds.");
+        if (timeout < TimeSpan.FromMilliseconds(100) || timeout > TimeSpan.FromSeconds(60))
+            return OperationResult<SerialProbeResult>.Fail("INVALID_TIMEOUT", "Serial probe timeout must be between 100 ms and 60 seconds.");
 
         if (ct.IsCancellationRequested)
             return OperationResult<SerialProbeResult>.Fail("CANCELED", "Serial port probe was canceled.");
 
         var safePort = check.Value!;
-        return await Task.Run(async () =>
+        int timeoutMs = (int)Math.Ceiling(timeout.TotalMilliseconds);
+
+        try
         {
-            SerialPort? port = null;
-            try
+            return await Task.Run(async () =>
             {
-                ct.ThrowIfCancellationRequested();
-                port = new SerialPort(safePort, baudRate, Parity.None, 8, StopBits.One)
+                SerialPort? port = null;
+                try
                 {
-                    ReadTimeout = Math.Max(500, (int)timeout.TotalMilliseconds),
-                    WriteTimeout = Math.Max(500, (int)timeout.TotalMilliseconds),
-                    DtrEnable = true,
-                    RtsEnable = true,
-                    NewLine = "\r\n"
-                };
+                    ct.ThrowIfCancellationRequested();
+                    port = new SerialPort(safePort, baudRate, Parity.None, 8, StopBits.One)
+                    {
+                        ReadTimeout = timeoutMs,
+                        WriteTimeout = timeoutMs,
+                        DtrEnable = dtrEnable,
+                        RtsEnable = rtsEnable,
+                        NewLine = "\r\n"
+                    };
 
-                port.Open();
-                bool? cts = null, dsr = null, cd = null;
-                try { cts = port.CtsHolding; } catch { }
-                try { dsr = port.DsrHolding; } catch { }
-                try { cd = port.CDHolding; } catch { }
+                    port.Open();
+                    bool? cts = null, dsr = null, cd = null;
+                    try { cts = port.CtsHolding; } catch { }
+                    try { dsr = port.DsrHolding; } catch { }
+                    try { cd = port.CDHolding; } catch { }
 
-                string? ati = null, mfg = null, model = null, fw = null;
-                if (queryReadOnlyAti)
-                {
-                    ati = await QueryReadOnlyAtAsync(port, "ATI", ct).ConfigureAwait(false);
-                    mfg = await QueryReadOnlyAtAsync(port, "AT+CGMI", ct).ConfigureAwait(false);
-                    model = await QueryReadOnlyAtAsync(port, "AT+CGMM", ct).ConfigureAwait(false);
-                    fw = await QueryReadOnlyAtAsync(port, "AT+CGMR", ct).ConfigureAwait(false);
-                }
+                    string? ati = null, mfg = null, model = null, fw = null;
+                    if (queryReadOnlyAti)
+                    {
+                        ati = await QueryReadOnlyAtAsync(port, "ATI", timeout, ct).ConfigureAwait(false);
+                        mfg = await QueryReadOnlyAtAsync(port, "AT+CGMI", timeout, ct).ConfigureAwait(false);
+                        model = await QueryReadOnlyAtAsync(port, "AT+CGMM", timeout, ct).ConfigureAwait(false);
+                        fw = await QueryReadOnlyAtAsync(port, "AT+CGMR", timeout, ct).ConfigureAwait(false);
+                    }
 
-                SafeClose(port);
-                var result = new SerialProbeResult(
-                    safePort, baudRate, true, cts, dsr, cd, ati,
-                    "Serial port opened and closed cleanly.",
-                    mfg, model, fw);
-                _logger.Info("Serial", $"Probed {safePort} @ {baudRate} baud successfully.", ati ?? mfg ?? model);
-                return OperationResult<SerialProbeResult>.Ok(result);
-            }
-            catch (OperationCanceledException)
-            {
-                return OperationResult<SerialProbeResult>.Fail("CANCELED", "Serial port probe was canceled.");
-            }
-            catch (TimeoutException ex)
-            {
-                _logger.Error("Serial", $"Timeout communicating with {safePort}.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_TIMEOUT", $"Timed out waiting for response on {safePort}.", ex.Message, ex);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                _logger.Error("Serial", $"Access denied opening {safePort}.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_ACCESS_DENIED", $"Port {safePort} is in use or access was denied.", ex.Message, ex);
-            }
-            catch (FileNotFoundException ex)
-            {
-                _logger.Error("Serial", $"Serial port {safePort} not found.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_NOT_FOUND", $"Port {safePort} does not exist or driver is missing.", ex.Message, ex);
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.Error("Serial", $"Invalid serial configuration for {safePort}.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_INVALID_CONFIG", $"Invalid serial port parameters for {safePort}.", ex.Message, ex);
-            }
-            catch (InvalidOperationException ex)
-            {
-                _logger.Error("Serial", $"Serial port {safePort} state changed during operation.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_DISCONNECTED", $"Port {safePort} closed or disconnected during operation.", ex.Message, ex);
-            }
-            catch (IOException ex)
-            {
-                _logger.Error("Serial", $"I/O error on serial port {safePort}.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_IO_ERROR", $"I/O error communicating with {safePort}.", ex.Message, ex);
-            }
-            catch (PlatformNotSupportedException ex)
-            {
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_UNSUPPORTED", "Serial port I/O is not supported on this platform.", ex.Message, ex);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error("Serial", $"Unexpected serial error on {safePort}.", ex.Message);
-                return OperationResult<SerialProbeResult>.Fail("SERIAL_ERROR", $"Failed to probe {safePort}.", ex.Message, ex);
-            }
-            finally
-            {
-                if (port is not null)
-                {
                     SafeClose(port);
-                    try { port.Dispose(); } catch { /* ignore dispose errors on vanished device */ }
+                    var result = new SerialProbeResult(
+                        safePort, baudRate, true, cts, dsr, cd, ati,
+                        "Serial port opened and closed cleanly.",
+                        mfg, model, fw);
+                    _logger.Info("Serial", $"Probed {safePort} @ {baudRate} baud successfully.", ati ?? mfg ?? model);
+                    return OperationResult<SerialProbeResult>.Ok(result);
                 }
-            }
-        }, ct).ConfigureAwait(false);
+                catch (OperationCanceledException)
+                {
+                    return OperationResult<SerialProbeResult>.Fail("CANCELED", "Serial port probe was canceled.");
+                }
+                catch (TimeoutException ex)
+                {
+                    _logger.Error("Serial", $"Timeout communicating with {safePort}.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_TIMEOUT", $"Timed out waiting for response on {safePort}.", ex.Message, ex);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    _logger.Error("Serial", $"Access denied opening {safePort}.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_ACCESS_DENIED", $"Port {safePort} is in use or access was denied.", ex.Message, ex);
+                }
+                catch (FileNotFoundException ex)
+                {
+                    _logger.Error("Serial", $"Serial port {safePort} not found.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_NOT_FOUND", $"Port {safePort} does not exist or driver is missing.", ex.Message, ex);
+                }
+                catch (ArgumentException ex)
+                {
+                    _logger.Error("Serial", $"Invalid serial configuration for {safePort}.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_INVALID_CONFIG", $"Invalid serial port parameters for {safePort}.", ex.Message, ex);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    _logger.Error("Serial", $"Serial port {safePort} state changed during operation.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_DISCONNECTED", $"Port {safePort} closed or disconnected during operation.", ex.Message, ex);
+                }
+                catch (IOException ex)
+                {
+                    _logger.Error("Serial", $"I/O error on serial port {safePort}.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_IO_ERROR", $"I/O error communicating with {safePort}.", ex.Message, ex);
+                }
+                catch (PlatformNotSupportedException ex)
+                {
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_UNSUPPORTED", "Serial port I/O is not supported on this platform.", ex.Message, ex);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.Error("Serial", $"Unexpected serial error on {safePort}.", ex.Message);
+                    return OperationResult<SerialProbeResult>.Fail("SERIAL_ERROR", $"Failed to probe {safePort}.", ex.Message, ex);
+                }
+                finally
+                {
+                    if (port is not null)
+                    {
+                        SafeClose(port);
+                        try { port.Dispose(); } catch { /* ignore dispose errors on vanished device */ }
+                    }
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return OperationResult<SerialProbeResult>.Fail("CANCELED", "Serial port probe was canceled.");
+        }
     }
 
     private static void SafeClose(SerialPort port)
@@ -167,16 +180,34 @@ public sealed class SerialDiagnosticsService
         catch { /* ignore close errors if USB-Serial adapter vanished */ }
     }
 
-    private static async Task<string?> QueryReadOnlyAtAsync(SerialPort port, string command, CancellationToken ct)
+    private static async Task<string?> QueryReadOnlyAtAsync(SerialPort port, string command, TimeSpan timeout, CancellationToken ct)
     {
         try
         {
             ct.ThrowIfCancellationRequested();
             port.DiscardInBuffer();
             port.Write(command + "\r");
-            await Task.Delay(250, ct).ConfigureAwait(false);
-            var raw = port.ReadExisting();
-            return CleanAtResponse(raw, command);
+
+            var sb = new StringBuilder();
+            var sw = Stopwatch.StartNew();
+            // Loop reading until a standard AT terminator arrives or configured timeout elapses.
+            while (sw.Elapsed < timeout)
+            {
+                ct.ThrowIfCancellationRequested();
+                var chunk = port.ReadExisting();
+                if (!string.IsNullOrEmpty(chunk))
+                {
+                    sb.Append(chunk);
+                    var current = sb.ToString();
+                    if (HasAtTerminator(current))
+                        break;
+                    if (sb.Length > 16384)
+                        break;
+                }
+                await Task.Delay(25, ct).ConfigureAwait(false);
+            }
+
+            return CleanAtResponse(sb.ToString(), command);
         }
         catch (OperationCanceledException)
         {
@@ -190,5 +221,21 @@ public sealed class SerialDiagnosticsService
         {
             return null;
         }
+    }
+
+    public static bool HasAtTerminator(string response)
+    {
+        if (string.IsNullOrEmpty(response)) return false;
+        var lines = response.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var line in lines)
+        {
+            var t = line.Trim();
+            if (t.Equals("OK", StringComparison.OrdinalIgnoreCase)
+                || t.Equals("ERROR", StringComparison.OrdinalIgnoreCase)
+                || t.StartsWith("+CME ERROR", StringComparison.OrdinalIgnoreCase)
+                || t.StartsWith("+CMS ERROR", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 }

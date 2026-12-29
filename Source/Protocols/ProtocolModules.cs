@@ -13,19 +13,28 @@ public interface IProtocolModule
 }
 
 /// <summary>
-/// Parses verified Android Debug Bridge (ADB) text outputs (devices -l, getprop, install).
-/// Mirrors the verified output semantics observed in QInstaller.exe without inventing undocumented commands.
+/// Parses verified Android Debug Bridge (ADB) text outputs (devices -l, getprop, get-state, install).
+/// Uses anchored line matching and strict null guards so filenames or messages never trigger false positives.
 /// </summary>
 public sealed partial class AdbProtocolParser : IProtocolModule
 {
     public string Name => "ADB Text Protocol";
-    public string Version => "1.0";
+    public string Version => "1.1";
     public bool IsVerifiedProtocol => true;
 
     [GeneratedRegex(@"^\[(?<k>[^\]]+)\]:\s*\[(?<v>.*)\]$", RegexOptions.Compiled)]
     private static partial Regex GetPropLineRegex();
 
-    public IReadOnlyList<DeviceInfo> ParseDevicesOutput(string stdout)
+    [GeneratedRegex(@"^Success\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex InstallSuccessLineRegex();
+
+    [GeneratedRegex(@"^Failure(?:\s*\[(?<code>[^\]]+)\])?(?::\s*(?<detail>.*))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex InstallFailureLineRegex();
+
+    [GeneratedRegex(@"^(?:adb:\s*)?error:\s*(?<msg>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex AdbErrorLineRegex();
+
+    public IReadOnlyList<DeviceInfo> ParseDevicesOutput(string? stdout)
     {
         if (string.IsNullOrWhiteSpace(stdout))
             return Array.Empty<DeviceInfo>();
@@ -52,19 +61,25 @@ public sealed partial class AdbProtocolParser : IProtocolModule
                 continue;
 
             var serial = parts[0];
-            var stateText = parts[1].ToLowerInvariant();
-            var state = stateText switch
+            string stateText = parts[1].ToLowerInvariant();
+            int propStartIndex = 2;
+
+            // Handle multi-word state "no permissions"
+            if (stateText == "no" && parts.Length >= 3 && parts[2].Equals("permissions", StringComparison.OrdinalIgnoreCase))
             {
-                "device" => DeviceConnectionState.Connected,
-                "unauthorized" => DeviceConnectionState.Unauthorized,
-                "offline" => DeviceConnectionState.Offline,
-                _ => DeviceConnectionState.Error
-            };
+                stateText = "no permissions";
+                propStartIndex = 3;
+            }
+
+            var state = MapAdbState(stateText);
 
             string? model = null;
             string? product = null;
-            var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 2; i < parts.Length; i++)
+            var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["adbState"] = stateText
+            };
+            for (int i = propStartIndex; i < parts.Length; i++)
             {
                 var kv = parts[i].Split(':', 2);
                 if (kv.Length == 2)
@@ -92,7 +107,28 @@ public sealed partial class AdbProtocolParser : IProtocolModule
         return result;
     }
 
-    public IReadOnlyDictionary<string, string> ParseGetPropOutput(string stdout)
+    public static DeviceConnectionState MapAdbState(string? stateText)
+    {
+        if (string.IsNullOrWhiteSpace(stateText))
+            return DeviceConnectionState.Disconnected;
+
+        return stateText.Trim().ToLowerInvariant() switch
+        {
+            "device" => DeviceConnectionState.Connected,
+            "unauthorized" => DeviceConnectionState.Unauthorized,
+            "authorizing" => DeviceConnectionState.Authorizing,
+            "offline" => DeviceConnectionState.Offline,
+            "recovery" => DeviceConnectionState.Recovery,
+            "sideload" => DeviceConnectionState.Sideload,
+            "bootloader" => DeviceConnectionState.Bootloader,
+            "rescue" => DeviceConnectionState.Rescue,
+            "connecting" => DeviceConnectionState.Connecting,
+            "no permissions" => DeviceConnectionState.NoPermissions,
+            _ => DeviceConnectionState.Error
+        };
+    }
+
+    public IReadOnlyDictionary<string, string> ParseGetPropOutput(string? stdout)
     {
         var props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(stdout))
@@ -107,65 +143,134 @@ public sealed partial class AdbProtocolParser : IProtocolModule
         return props;
     }
 
-    public OperationResult<string> ParseInstallResult(int exitCode, string stdout, string stderr)
+    public OperationResult<string> ParseInstallResult(int exitCode, string? stdout, string? stderr)
     {
-        var combined = $"{stdout}\n{stderr}".Trim();
-        if (exitCode == 0 && combined.Contains("Success", StringComparison.OrdinalIgnoreCase))
+        var safeOut = stdout ?? string.Empty;
+        var safeErr = stderr ?? string.Empty;
+        var lines = $"{safeOut}\n{safeErr}"
+            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0)
+            .ToArray();
+        var combined = string.Join("\n", lines);
+
+        string? failureCode = null;
+        string? errorMessage = null;
+        bool hasSuccessLine = false;
+
+        foreach (var line in lines)
+        {
+            var failMatch = InstallFailureLineRegex().Match(line);
+            if (failMatch.Success)
+            {
+                failureCode = failMatch.Groups["code"].Success ? failMatch.Groups["code"].Value.Trim() : "FAILURE";
+                errorMessage = line;
+                break;
+            }
+
+            var errMatch = AdbErrorLineRegex().Match(line);
+            if (errMatch.Success)
+            {
+                errorMessage = errMatch.Groups["msg"].Value.Trim();
+                break;
+            }
+
+            if (InstallSuccessLineRegex().IsMatch(line))
+                hasSuccessLine = true;
+        }
+
+        // Require exitCode==0, NO Failure/error lines, and an exact anchored "Success" line.
+        if (exitCode == 0 && failureCode is null && errorMessage is null && hasSuccessLine)
             return OperationResult<string>.Ok("Application installed successfully.");
 
-        if (combined.Contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", StringComparison.OrdinalIgnoreCase))
-            return OperationResult<string>.Fail("INSUFFICIENT_STORAGE", "Not enough storage on device to install APK.", combined);
-        if (combined.Contains("INSTALL_FAILED_VERSION_DOWNGRADE", StringComparison.OrdinalIgnoreCase))
-            return OperationResult<string>.Fail("VERSION_DOWNGRADE", "Device already has a newer version installed.", combined);
-        if (combined.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", StringComparison.OrdinalIgnoreCase))
-            return OperationResult<string>.Fail("SIGNATURE_MISMATCH", "Installed app signature does not match the APK.", combined);
-        if (combined.Contains("no devices", StringComparison.OrdinalIgnoreCase))
-            return OperationResult<string>.Fail("NO_DEVICE", "No authorized ADB device is connected.", combined);
-        if (combined.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))
-            return OperationResult<string>.Fail("DEVICE_UNAUTHORIZED", "Authorize USB debugging on the device and retry.", combined);
+        if (!string.IsNullOrWhiteSpace(failureCode))
+        {
+            if (failureCode.Equals("INSTALL_FAILED_INSUFFICIENT_STORAGE", StringComparison.OrdinalIgnoreCase))
+                return OperationResult<string>.Fail("INSUFFICIENT_STORAGE", "Not enough storage on device to install APK.", combined);
+            if (failureCode.Equals("INSTALL_FAILED_VERSION_DOWNGRADE", StringComparison.OrdinalIgnoreCase))
+                return OperationResult<string>.Fail("VERSION_DOWNGRADE", "Device already has a newer version installed.", combined);
+            if (failureCode.Equals("INSTALL_FAILED_UPDATE_INCOMPATIBLE", StringComparison.OrdinalIgnoreCase))
+                return OperationResult<string>.Fail("SIGNATURE_MISMATCH", "Installed app signature does not match the APK.", combined);
+            return OperationResult<string>.Fail("INSTALL_FAILED", $"Application installation failed ({failureCode}).", combined);
+        }
 
-        return OperationResult<string>.Fail("INSTALL_FAILED", "Application installation failed.", string.IsNullOrWhiteSpace(combined) ? $"Exit code {exitCode}" : combined);
+        if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            var errLower = errorMessage.ToLowerInvariant();
+            if (errLower.Contains("more than one device"))
+                return OperationResult<string>.Fail("MULTIPLE_DEVICES", "Multiple ADB devices detected. Specify a single target device.", combined);
+            if (errLower.Contains("no devices") || errLower.Contains("not found"))
+                return OperationResult<string>.Fail("NO_DEVICE", "No authorized ADB device is connected.", combined);
+            if (errLower.Contains("device unauthorized") || errLower.Contains("unauthorized."))
+                return OperationResult<string>.Fail("DEVICE_UNAUTHORIZED", "Authorize USB debugging on the device and retry.", combined);
+            if (errLower.Contains("device offline"))
+                return OperationResult<string>.Fail("DEVICE_OFFLINE", "Target device is offline. Reconnect USB cable and retry.", combined);
+            if (errLower.Contains("insufficient permissions") || errLower.Contains("no permissions"))
+                return OperationResult<string>.Fail("NO_PERMISSIONS", "Insufficient USB permissions to access device.", combined);
+        }
+
+        return OperationResult<string>.Fail(
+            "INSTALL_FAILED",
+            "Application installation failed.",
+            string.IsNullOrWhiteSpace(combined) ? $"Exit code {exitCode}" : combined);
     }
 
-    public OperationResult<string> ParseAdbVersion(int exitCode, string stdout, string stderr)
+    public OperationResult<string> ParseAdbVersion(int exitCode, string? stdout, string? stderr)
     {
+        var safeOut = stdout ?? string.Empty;
+        var safeErr = stderr ?? string.Empty;
         if (exitCode != 0)
-            return OperationResult<string>.Fail("ADB_VERSION_FAILED", "Failed to query ADB version.", stderr);
-        if (string.IsNullOrWhiteSpace(stdout))
+            return OperationResult<string>.Fail("ADB_VERSION_FAILED", "Failed to query ADB version.", safeErr);
+        if (string.IsNullOrWhiteSpace(safeOut))
             return OperationResult<string>.Fail("ADB_VERSION_EMPTY", "ADB returned empty version output.");
 
-        var firstLine = stdout.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+        var firstLine = safeOut.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.Trim())
-            .FirstOrDefault() ?? stdout.Trim();
+            .FirstOrDefault() ?? safeOut.Trim();
         return OperationResult<string>.Ok(firstLine);
     }
 
-    public DeviceConnectionState ParseGetStateOutput(int exitCode, string stdout, string stderr)
+    public DeviceConnectionState ParseGetStateOutput(int exitCode, string? stdout, string? stderr)
     {
+        var safeOut = stdout ?? string.Empty;
+        var safeErr = stderr ?? string.Empty;
+
         if (exitCode != 0)
         {
-            var err = stderr.ToLowerInvariant();
-            if (err.Contains("unauthorized")) return DeviceConnectionState.Unauthorized;
-            if (err.Contains("offline")) return DeviceConnectionState.Offline;
+            var err = safeErr.ToLowerInvariant();
+            if (err.Contains("device unauthorized") || err.Contains("error: unauthorized"))
+                return DeviceConnectionState.Unauthorized;
+            if (err.Contains("authorizing"))
+                return DeviceConnectionState.Authorizing;
+            if (err.Contains("device offline") || err.Contains("error: offline"))
+                return DeviceConnectionState.Offline;
+            if (err.Contains("no permissions") || err.Contains("insufficient permissions"))
+                return DeviceConnectionState.NoPermissions;
+            if (err.Contains("more than one device"))
+                return DeviceConnectionState.Error;
             return DeviceConnectionState.Disconnected;
         }
-        return stdout.Trim().ToLowerInvariant() switch
-        {
-            "device" => DeviceConnectionState.Connected,
-            "unauthorized" => DeviceConnectionState.Unauthorized,
-            "offline" => DeviceConnectionState.Offline,
-            _ => DeviceConnectionState.Disconnected
-        };
+
+        return MapAdbState(safeOut);
     }
 }
 
-public sealed record MaintenanceFileReport(string FilePath, long SizeBytes, string Sha256, bool Removed, string Reason);
+public sealed record MaintenanceFileReport(string FilePath, long SizeBytes, string Sha256, bool Removed, string Reason, bool VerifiedAgainstManifest = false);
 
-public sealed record MaintenanceSummary(int Checked, int Verified, int Removed, long BytesReclaimed, IReadOnlyList<MaintenanceFileReport> Items);
+public sealed record MaintenanceSummary(
+    int Checked,
+    int Verified,
+    int Removed,
+    long BytesReclaimed,
+    IReadOnlyList<MaintenanceFileReport> Items,
+    int Hashed = 0,
+    int SkippedErrors = 0,
+    int SkippedActive = 0);
 
 /// <summary>
-/// Implements verified downloads directory maintenance (SHA-256 verification and optional cleanup),
-/// matching the legitimate behavior observed in QMaintenance.exe.
+/// Implements downloads directory maintenance: separates Hashed (SHA-256 computed) from Verified
+/// (matched against an expected manifest digest), skips hashing stale temp files, guards active files,
+/// isolates per-file I/O errors, and supports optional recursive scanning.
 /// </summary>
 public sealed class DownloadsMaintenanceWorkflow
 {
@@ -173,7 +278,9 @@ public sealed class DownloadsMaintenanceWorkflow
         string directoryPath,
         IReadOnlyDictionary<string, string>? expectedSha256ByFileName,
         bool removeCorruptOrEmpty,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool recursive = false,
+        TimeSpan? minTempAgeToDelete = null)
     {
         var dirCheck = InputValidator.ValidateDirectoryPath(directoryPath);
         if (!dirCheck.IsSuccess)
@@ -181,76 +288,146 @@ public sealed class DownloadsMaintenanceWorkflow
 
         var root = dirCheck.Value!;
         if (!Directory.Exists(root))
-            return OperationResult<MaintenanceSummary>.Ok(new MaintenanceSummary(0, 0, 0, 0, Array.Empty<MaintenanceFileReport>()));
+            return OperationResult<MaintenanceSummary>.Ok(new MaintenanceSummary(0, 0, 0, 0, Array.Empty<MaintenanceFileReport>(), 0, 0, 0));
 
-        int checkedCount = 0, verifiedCount = 0, removedCount = 0;
+        int checkedCount = 0, verifiedCount = 0, hashedCount = 0, removedCount = 0, skippedErrors = 0, skippedActive = 0;
         long reclaimed = 0;
         var items = new List<MaintenanceFileReport>();
+        var searchOption = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
 
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly))
+        IEnumerable<string> files;
+        try
+        {
+            files = Directory.EnumerateFiles(root, "*", searchOption);
+        }
+        catch (Exception ex)
+        {
+            return OperationResult<MaintenanceSummary>.Fail("MAINT_ENUM_FAILED", "Failed to enumerate directory contents.", ex.Message, ex);
+        }
+
+        foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
-            var fi = new FileInfo(file);
             checkedCount++;
 
             string sha = string.Empty;
             string reason;
             bool isBad = false;
+            bool isActive = false;
+            bool verifiedAgainstManifest = false;
+            long length = 0;
 
-            if (fi.Length == 0)
+            try
             {
-                isBad = true;
-                reason = "Empty file (0 bytes)";
-            }
-            else if (fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || fi.Name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase))
-            {
-                isBad = true;
-                reason = "Stale temporary download file";
-                sha = await IntegrityService.ComputeFileSha256HexAsync(file, ct).ConfigureAwait(false);
-            }
-            else
-            {
-                sha = await IntegrityService.ComputeFileSha256HexAsync(file, ct).ConfigureAwait(false);
-                if (expectedSha256ByFileName is not null && expectedSha256ByFileName.TryGetValue(fi.Name, out var expected))
+                var fi = new FileInfo(file);
+                length = fi.Length;
+                var isTempFile = fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+                    || fi.Name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase);
+
+                if (length == 0)
                 {
-                    if (IntegrityService.FixedTimeHexEquals(expected, sha))
+                    if (IsFileLocked(file))
                     {
-                        verifiedCount++;
-                        reason = "SHA-256 verified against manifest";
+                        isActive = true;
+                        skippedActive++;
+                        reason = "Empty file is currently in use (preserved)";
                     }
                     else
                     {
                         isBad = true;
-                        reason = "SHA-256 mismatch against manifest";
+                        reason = "Empty file (0 bytes)";
+                    }
+                }
+                else if (isTempFile)
+                {
+                    // Avoid hashing stale temp files slated for removal, and preserve active/recent downloads.
+                    var age = DateTime.UtcNow - fi.LastWriteTimeUtc;
+                    if (IsFileLocked(file) || (minTempAgeToDelete.HasValue && age < minTempAgeToDelete.Value))
+                    {
+                        isActive = true;
+                        skippedActive++;
+                        reason = "Recent or active temporary download (preserved)";
+                    }
+                    else
+                    {
+                        isBad = true;
+                        reason = "Stale temporary download file (skipped hashing)";
                     }
                 }
                 else
                 {
-                    verifiedCount++;
-                    reason = "Readable; SHA-256 computed";
+                    sha = await IntegrityService.ComputeFileSha256HexAsync(file, ct).ConfigureAwait(false);
+                    hashedCount++;
+                    if (expectedSha256ByFileName is not null && expectedSha256ByFileName.TryGetValue(fi.Name, out var expected))
+                    {
+                        if (IntegrityService.FixedTimeHexEquals(expected, sha))
+                        {
+                            verifiedCount++;
+                            verifiedAgainstManifest = true;
+                            reason = "SHA-256 verified against manifest";
+                        }
+                        else
+                        {
+                            isBad = true;
+                            reason = "SHA-256 mismatch against manifest";
+                        }
+                    }
+                    else
+                    {
+                        reason = "Hashed only (no expected SHA-256 manifest provided)";
+                    }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                skippedErrors++;
+                items.Add(new MaintenanceFileReport(file, length, sha, false, $"Skipped due to I/O error: {ex.Message}", false));
+                continue;
             }
 
             bool removed = false;
-            if (isBad && removeCorruptOrEmpty)
+            if (isBad && !isActive && removeCorruptOrEmpty)
             {
                 try
                 {
                     File.Delete(file);
                     removed = true;
                     removedCount++;
-                    reclaimed += fi.Length;
+                    reclaimed += length;
                 }
                 catch (Exception ex)
                 {
+                    skippedErrors++;
                     reason += $" (delete failed: {ex.Message})";
                 }
             }
 
-            items.Add(new MaintenanceFileReport(file, fi.Length, sha, removed, reason));
+            items.Add(new MaintenanceFileReport(file, length, sha, removed, reason, verifiedAgainstManifest));
         }
 
-        return OperationResult<MaintenanceSummary>.Ok(new MaintenanceSummary(checkedCount, verifiedCount, removedCount, reclaimed, items));
+        return OperationResult<MaintenanceSummary>.Ok(new MaintenanceSummary(
+            checkedCount, verifiedCount, removedCount, reclaimed, items, hashedCount, skippedErrors, skippedActive));
+    }
+
+    private static bool IsFileLocked(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }
 
@@ -273,6 +450,10 @@ public static class ProjectFileFormat
     public const int MaxNotesLength = 64 * 1024;
     public const int MaxReferencedPaths = 200;
 
+    private static readonly int[] SupportedBaudRates = { 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 };
+
+    public static readonly string[] ValidTabs = { "CDMA", "3G4G", "SAMSUNG", "LG", "ADB", "Settings", "Info" };
+
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions ReadOptions = new()
     {
@@ -287,17 +468,30 @@ public static class ProjectFileFormat
         IReadOnlyList<string>? referencedPaths = null,
         string? selectedTab = "CDMA",
         string? targetPort = null,
-        int? baudRate = null)
-        => new(
+        int? baudRate = null,
+        string? createdBy = null)
+    {
+        var user = string.IsNullOrWhiteSpace(createdBy)
+            ? (string.IsNullOrWhiteSpace(Environment.UserName) ? "User" : Environment.UserName)
+            : createdBy.Trim();
+
+        return new HqProjectDocument(
             CurrentFormatVersion,
             string.IsNullOrWhiteSpace(name) ? "Untitled Project" : name.Trim(),
-            AppMetadata.DeveloperName,
+            user,
             DateTimeOffset.UtcNow,
             notes,
             referencedPaths ?? Array.Empty<string>(),
-            selectedTab,
+            string.IsNullOrWhiteSpace(selectedTab) ? "CDMA" : NormalizeTab(selectedTab) ?? "CDMA",
             targetPort,
             baudRate);
+    }
+
+    public static string? NormalizeTab(string? tab)
+    {
+        if (string.IsNullOrWhiteSpace(tab)) return null;
+        return ValidTabs.FirstOrDefault(t => t.Equals(tab.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
 
     public static OperationResult<string> ValidatePath(string? path, bool mustExist)
     {
@@ -331,8 +525,8 @@ public static class ProjectFileFormat
         if (doc is null)
             return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project document is empty or invalid.");
 
-        if (doc.FormatVersion < 0)
-            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_VERSION", $"Invalid project format version: {doc.FormatVersion}.");
+        if (doc.FormatVersion < 1)
+            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_VERSION", $"Invalid or unsupported project format version: {doc.FormatVersion}. Version must be >= 1.");
 
         if (doc.FormatVersion > CurrentFormatVersion)
             return OperationResult<HqProjectDocument>.Fail(
@@ -349,31 +543,44 @@ public static class ProjectFileFormat
         if (doc.Notes is not null && doc.Notes.Length > MaxNotesLength)
             return OperationResult<HqProjectDocument>.Fail("PROJ_NOTES_TOO_LARGE", $"Project notes exceed {MaxNotesLength} characters.");
 
+        string? normalizedTab = null;
+        if (!string.IsNullOrWhiteSpace(doc.SelectedTab))
+        {
+            normalizedTab = NormalizeTab(doc.SelectedTab);
+            if (normalizedTab is null)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_TAB", $"Invalid SelectedTab '{doc.SelectedTab}'. Expected one of: {string.Join(", ", ValidTabs)}.");
+        }
+
+        if (doc.BaudRate.HasValue && Array.IndexOf(SupportedBaudRates, doc.BaudRate.Value) < 0)
+            return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_BAUD", $"Unsupported BaudRate in project file: {doc.BaudRate.Value}.");
+
         var refs = doc.ReferencedPaths ?? Array.Empty<string>();
         if (refs.Count > MaxReferencedPaths)
             return OperationResult<HqProjectDocument>.Fail("PROJ_TOO_MANY_REFS", $"Project references exceed the maximum allowed limit ({MaxReferencedPaths}).");
 
+        var invalidChars = Path.GetInvalidPathChars();
         var cleanRefs = new List<string>(refs.Count);
         foreach (var r in refs)
         {
             if (r is null) continue;
-            if (r.Contains('\0'))
-                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_REF", "Project contains an invalid referenced path (null byte).");
             var t = r.Trim();
-            if (t.Length > 0) cleanRefs.Add(t);
+            if (t.Length == 0) continue;
+            if (t.Contains('\0') || t.Any(char.IsControl) || t.IndexOfAny(invalidChars) >= 0 || t.Length > 4096)
+                return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID_REF", $"Project contains an invalid referenced path: {t}");
+            cleanRefs.Add(t);
         }
 
-        // Backward compatibility: migrate legacy v0 documents (missing or 0 formatVersion) to CurrentFormatVersion.
-        var migrated = doc with
+        var normalized = doc with
         {
-            FormatVersion = CurrentFormatVersion,
+            FormatVersion = doc.FormatVersion,
             Name = trimmedName,
             CreatedBy = string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Unknown" : doc.CreatedBy.Trim(),
             SavedAtUtc = doc.SavedAtUtc == default ? DateTimeOffset.UtcNow : doc.SavedAtUtc,
-            ReferencedPaths = cleanRefs
+            ReferencedPaths = cleanRefs,
+            SelectedTab = normalizedTab
         };
 
-        return OperationResult<HqProjectDocument>.Ok(migrated);
+        return OperationResult<HqProjectDocument>.Ok(normalized);
     }
 
     public static void Save(string path, HqProjectDocument doc)
@@ -432,19 +639,14 @@ public static class ProjectFileFormat
             if (jsonDoc.RootElement.ValueKind != JsonValueKind.Object)
                 return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file root must be a JSON object.");
 
-            // Legacy v0 compatibility: accept "projectName" alias when "name" is absent
             var root = jsonDoc.RootElement;
             bool hasName = root.TryGetProperty("name", out _) || root.TryGetProperty("Name", out _);
-            bool hasLegacyName = root.TryGetProperty("projectName", out var legacyNameEl) || root.TryGetProperty("ProjectName", out legacyNameEl);
-            if (!hasName && !hasLegacyName)
+            if (!hasName)
                 return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file is missing required 'name' field.");
 
             var doc = JsonSerializer.Deserialize<HqProjectDocument>(raw, ReadOptions);
             if (doc is null)
                 return OperationResult<HqProjectDocument>.Fail("PROJ_INVALID", "Project file deserialized to null.");
-
-            if (!hasName && hasLegacyName && legacyNameEl.ValueKind == JsonValueKind.String)
-                doc = doc with { Name = legacyNameEl.GetString() ?? string.Empty };
 
             return ValidateAndNormalize(doc);
         }

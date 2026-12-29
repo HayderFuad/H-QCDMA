@@ -12,6 +12,7 @@ AppId={{8F4C2A19-3D7B-4E91-9A25-5B6C1D0E7F42}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppCopyright=Copyright © 2026 Hayder Fuad
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -29,6 +30,9 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoProductName={#MyAppName}
+VersionInfoCopyright=Copyright © 2026 Hayder Fuad
+VersionInfoDescription=H-QCDMA Windows x64 Setup
+VersionInfoOriginalFileName=H-QCDMA-Setup.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

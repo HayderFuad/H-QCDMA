@@ -184,6 +184,7 @@ public class Phase3DisconnectAndErrorTests
         using var cts = new CancellationTokenSource(200);
         var canceled = await runner.RunAsync(exe, args, TimeSpan.FromSeconds(10), cts.Token);
         Assert.False(canceled.TimedOut);
+        Assert.True(canceled.Canceled);
         Assert.Equal(-1, canceled.ExitCode);
     }
 }

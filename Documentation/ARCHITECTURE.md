@@ -47,13 +47,13 @@ flowchart TD
 
 ## 2. مبدأ فصل المسؤوليات والأمان
 - **Core (`H-QCDMA.Core`):** نماذج المجال (`DeviceInfo`, `DeviceState`, `OperationRecord`), `OperationResult<T>`, `CentralErrorHandler`, `AppMetadata`, ودورة حياة المحرك (`AppEngine`).
-- **Logging (`H-QCDMA.Logging`):** سجل منظم خيطياً (Thread-safe) بذاكرة دائرية لعرض حي في الواجهة + كتابة `JSONL` يومية في `Logs/`.
-- **Security (`H-QCDMA.Security`):** تجزئة `SHA-256` مع مقارنة ثابتة الزمن، حماية مسارات ضد `Path Traversal` و`Zip-Slip`، حدود أمان للأرشيفات، والتحقق من المدخلات وعدم تخزين كلمات مرور بنص واضح.
-- **Configuration (`H-QCDMA.Configuration`):** إعدادات موثقة الإصدار (`schemaVersion=1`) مع ترحيل تلقائي ونسخ احتياطي واستعادة مع تحقق `SHA-256`.
-- **Database (`H-QCDMA.Database`):** مخزن سجل العمليات وملفات الأجهزة بكتابة ذرّية (`write temp → fsync → move`) وتغليف بصمة `SHA-256` وعزل الملفات التالفة (`.corrupt.<ts>`).
-- **Protocols (`H-QCDMA.Protocols`):** منطق نقي قابل للاختبار دون أجهزة حقيقية (`AdbProtocolParser`, `DownloadsMaintenanceWorkflow`, `ProjectFileFormat`).
-- **Communication (`H-QCDMA.Communication`):** `ProcessRunner` آمن يستخدم `ArgumentList` (يمنع حقن أوامر الشيل تماماً)، `AdbTransport` مع مهلة وإلغاء، `SerialPortScanner` حقيقي، و`ExplicitTestModeTransport` موسوم صراحةً `[TEST MODE]` ويعمل **فقط** عند تفعيله يدوياً.
-- **DeviceManager (`H-QCDMA.DeviceManager`):** تنسيق الكشف عن الأجهزة والاتصال وقراءة المعلومات وتثبيت APK والصيانة وتسجيل كل عملية.
+- **Logging (`H-QCDMA.Logging`):** سجل منظم خيطياً (Thread-safe) بذاكرة دائرية لعرض حي في الواجهة + كتابة خلفية غير متزامنة (`Channel<LogEntry>`) في ملفات `JSONL` يومية **بتوقيت UTC** (`hqcdma-YYYY-MM-DD.jsonl`) مع تنقيح الأسرار النصية وJSON وعلامات الاقتباس.
+- **Security (`H-QCDMA.Security`):** تجزئة `SHA-256` مع مقارنة ثابتة الزمن، حماية مسارات ضد `Path Traversal` و`Zip-Slip`، حدود أمان للأرشيفات مع تنظيف الملفات الجزئية، والتحقق من المدخلات وعدم تخزين كلمات مرور بنص واضح.
+- **Configuration (`H-QCDMA.Configuration`):** إعدادات موثقة الإصدار (`schemaVersion=1`) مع ترحيل تلقائي وحفظ القيم المطبّعة ونسخ احتياطي واستعادة مع تحقق `SHA-256` على JSON الخام.
+- **Database (`H-QCDMA.Database`):** *(ملاحظة تسمية: هذا المشروع يستخدم ملفات JSON محلية ذرّية وليس محرك قاعدة بيانات SQL).* مخزن سجل العمليات وملفات الأجهزة بكتابة ذرّية (`write temp → fsync → move`) وتغليف بصمة `SHA-256` على النص الخام للـ Payload وعزل الملفات التالفة (`.corrupt.<ts>-<id>`).
+- **Protocols (`H-QCDMA.Protocols`):** منطق نقي قابل للاختبار دون أجهزة حقيقية (`AdbProtocolParser` بمطابقة أسطر مثبتة، `DownloadsMaintenanceWorkflow` مع فصل `Hashed` عن `Verified`، و`ProjectFileFormat` بإلزام `FormatVersion >= 1`).
+- **Communication (`H-QCDMA.Communication`):** `ProcessRunner` آمن يستخدم `ArgumentList` بحد أقصى للمخرجات وتقارير إلغاء منفصلة (`Canceled`)، `AdbTransport` بإعدادات متزامنة ومسارات SDK كاملة، `UsbDeviceScanner` أصلي عبر **Windows SetupAPI** (سريع، بدون PowerShell، ويشمل `WPD`/`AndroidUsbDeviceClass`/`Modem`/`Ports`/`USB`)، `SerialPortScanner` مدعّم بوصف PnP، و`ExplicitTestModeTransport` موسوم صراحةً `[TEST MODE]`.
+- **DeviceManager (`H-QCDMA.DeviceManager`):** فحص متوازٍ (`Task.WhenAll`)، ربط وإزالة تكرار منافذ COM، توليد تلميحات WPD/MTP عند غياب ADB، وتوثيق متسق في كلٍ من السجل والتاريخ.
 - **UI (`H-QCDMA.UI`):** واجهة Avalonia 11 حديثة بدعم **Dark/Light Mode**، شريط تنقل جانبي، لوحة تحكم، شريط تحذير بارز لوضع الاختبار، وموافقة صريحة قبل عمليات الحذف/التثبيت. يعمل التطبيق بصلاحية **`asInvoker`** دون أي استثناءات Defender.
 
 ## 3. لماذا .NET 8 + Avalonia 11 بدلاً من WPF/WinUI؟

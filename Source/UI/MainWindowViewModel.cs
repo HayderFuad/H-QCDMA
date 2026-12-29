@@ -21,14 +21,27 @@ public sealed record ConsoleLogLine(string Text, string ColorHex);
 public sealed class RelayCommand : ICommand
 {
     private readonly Action<object?> _execute;
+    private readonly Func<object?, bool>? _canExecute;
+
     public event EventHandler? CanExecuteChanged;
-    public RelayCommand(Action<object?> execute) => _execute = execute;
-    public bool CanExecute(object? parameter) => true;
-    public void Execute(object? parameter) => _execute(parameter);
+
+    public RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
+    {
+        _execute = execute;
+        _canExecute = canExecute;
+    }
+
+    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
+    public void Execute(object? parameter)
+    {
+        if (CanExecute(parameter))
+            _execute(parameter);
+    }
+
     public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 
-public sealed class MainWindowViewModel : INotifyPropertyChanged
+public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly AppEngine _engine;
     private readonly IAppLogger _logger;
@@ -36,29 +49,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private readonly OperationHistoryStore _history;
     private readonly DeviceManagerService _deviceManager;
     private readonly DispatcherTimer? _clockTimer;
+    private readonly SemaphoreSlim _opGate = new(1, 1);
+    private CancellationTokenSource? _activeOpCts;
+    private bool _disposed;
+
+    private readonly EventHandler<LogEntry> _logEntryHandler;
+    private readonly EventHandler _historyChangedHandler;
+    private readonly EventHandler _profilesChangedHandler;
 
     private string _activePage = "CDMA";
     private string _statusMessage = "Ready.";
     private string _currentClock = DateTime.Now.ToString("d/M/yyyy HH:mm");
     private bool _isBusy;
 
-    // CDMA tab visual reference fields (honestly labeled as restricted/unavailable unless real serial probe)
-    private string _pwdPreset = "Default";
-    private string _pwdValue = string.Empty;
-    private string _spcCode = "000000";
-    private string _spcTarget = "NV";
-    private string _networkMode = "Automatic (Read-Only)";
-    private string _switchMode = "Reset";
-    private bool _includeImei;
-    private bool _spcPlusInfo;
-    private bool _setOffline;
-    private bool _ersPolicyman;
-    private bool _toggleCdmaLte;
-    private bool _toggle3gData;
-    private bool _toggleAutoReboot;
     private bool _queryAtiOnProbe;
 
-    // Real functional tabs
+    // Functional tabs
     private string _apkPath = string.Empty;
     private string _apkResult = "Select a .apk file and connect an authorized ADB device.";
     private bool _rebootConfirmed;
@@ -87,6 +93,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>
+    /// Optional async UI confirmation delegate called before discarding unsaved project changes.
+    /// Returns true to discard and continue, false to abort.
+    /// </summary>
+    public Func<Task<bool>>? ConfirmDiscardUnsavedAsync { get; set; }
+
     public string ProductName => AppMetadata.ProductName;
     public string ProductVersion => AppMetadata.Version;
     public string DeveloperName => AppMetadata.DeveloperName;
@@ -96,7 +108,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         ? $"{AppMetadata.ProductName} v{AppMetadata.Version}"
         : $"{AppMetadata.ProductName} v{AppMetadata.Version} — {_currentProjectName}{(_isProjectDirty ? "*" : string.Empty)}";
     public string DataDirectory => _engine.DataDirectory;
-    public string AdbStatus => _deviceManager.ResolvedAdbPath ?? "Not detected (configure in Settings)";
+    public string AdbStatus => _deviceManager.ResolvedAdbPath ?? "Not detected (install Android Platform Tools or configure in Settings)";
     public string RuntimeSummary => $"{System.Runtime.InteropServices.RuntimeInformation.OSDescription} • .NET {Environment.Version}";
 
     public HqProjectDocument? CurrentProject => _currentProject;
@@ -132,13 +144,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public ObservableCollection<LogEntry> Logs { get; } = new();
     public ObservableCollection<ConsoleLogLine> ConsoleLines { get; } = new();
     public ObservableCollection<OperationRecord> History { get; } = new();
+    public ObservableCollection<DeviceProfile> DeviceProfiles { get; } = new();
     public ObservableCollection<ArchiveEntryInfo> ArchiveEntries { get; } = new();
     public ObservableCollection<string> RecentProjects { get; } = new();
 
-    public IReadOnlyList<string> PwdPresets { get; } = new[] { "Default", "Custom (Restricted)" };
-    public IReadOnlyList<string> SpcTargets { get; } = new[] { "NV", "Service (Restricted)" };
-    public IReadOnlyList<string> NetworkModes { get; } = new[] { "Automatic (Read-Only)", "LTE / 4G (Restricted)", "CDMA / EVDO (Restricted)", "GSM / WCDMA (Restricted)" };
-    public IReadOnlyList<string> SwitchModes { get; } = new[] { "Reset", "Diag Mode (OEM Req.)" };
     public IReadOnlyList<int> BaudRates { get; } = new[] { 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 };
 
     public string ActivePage
@@ -152,35 +161,26 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public bool IsNet3g4gPage => ActivePage.Equals("3G4G", StringComparison.OrdinalIgnoreCase);
     public bool IsSamsungPage => ActivePage.Equals("SAMSUNG", StringComparison.OrdinalIgnoreCase);
     public bool IsLgPage => ActivePage.Equals("LG", StringComparison.OrdinalIgnoreCase);
-    public bool IsAdbPage => ActivePage.Equals("ADB", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("Devices", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("Apk", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("Maintenance", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("Archive", StringComparison.OrdinalIgnoreCase);
-    public bool IsSettingsPage => ActivePage.Equals("Settings", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("History", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("Logs", StringComparison.OrdinalIgnoreCase);
-    public bool IsInfoPage => ActivePage.Equals("Info", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("About", StringComparison.OrdinalIgnoreCase)
-        || ActivePage.Equals("Dashboard", StringComparison.OrdinalIgnoreCase);
+    public bool IsAdbPage => ActivePage.Equals("ADB", StringComparison.OrdinalIgnoreCase);
+    public bool IsSettingsPage => ActivePage.Equals("Settings", StringComparison.OrdinalIgnoreCase);
+    public bool IsInfoPage => ActivePage.Equals("Info", StringComparison.OrdinalIgnoreCase);
 
     public string StatusMessage { get => _statusMessage; set => Set(ref _statusMessage, value); }
     public string CurrentClock { get => _currentClock; set => Set(ref _currentClock, value); }
-    public bool IsBusy { get => _isBusy; set => Set(ref _isBusy, value); }
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (Set(ref _isBusy, value))
+            {
+                Raise(nameof(IsNotBusy));
+                PostToUi(RaiseOperationCanExecuteChanged);
+            }
+        }
+    }
+    public bool IsNotBusy => !_isBusy;
 
-    public string PwdPreset { get => _pwdPreset; set => Set(ref _pwdPreset, value); }
-    public string PwdValue { get => _pwdValue; set => Set(ref _pwdValue, value); }
-    public string SpcCode { get => _spcCode; set => Set(ref _spcCode, value); }
-    public string SpcTarget { get => _spcTarget; set => Set(ref _spcTarget, value); }
-    public string NetworkMode { get => _networkMode; set => Set(ref _networkMode, value); }
-    public string SwitchMode { get => _switchMode; set => Set(ref _switchMode, value); }
-    public bool IncludeImei { get => _includeImei; set => Set(ref _includeImei, value); }
-    public bool SpcPlusInfo { get => _spcPlusInfo; set => Set(ref _spcPlusInfo, value); }
-    public bool SetOffline { get => _setOffline; set => Set(ref _setOffline, value); }
-    public bool ErsPolicyman { get => _ersPolicyman; set => Set(ref _ersPolicyman, value); }
-    public bool ToggleCdmaLte { get => _toggleCdmaLte; set => Set(ref _toggleCdmaLte, value); }
-    public bool Toggle3gData { get => _toggle3gData; set => Set(ref _toggle3gData, value); }
-    public bool ToggleAutoReboot { get => _toggleAutoReboot; set => Set(ref _toggleAutoReboot, value); }
     public bool QueryAtiOnProbe { get => _queryAtiOnProbe; set => Set(ref _queryAtiOnProbe, value); }
 
     public string ApkPath { get => _apkPath; set => Set(ref _apkPath, value); }
@@ -219,7 +219,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public string ConnectionSummary => SelectedDevice is null
         ? "No device / COM port selected"
         : $"{SelectedDevice.DisplayName} ({SelectedDevice.State})";
-    public string SelectedModelText => SelectedDevice?.Model ?? "N/A";
+    public string SelectedModelText => SelectedDevice?.Model ?? SelectedDevice?.VidPid ?? "N/A";
     public string SelectedIdText => SelectedDevice?.Id ?? "N/A";
     public string SystemStatusText => IsTestModeBannerVisible
         ? "[TEST MODE] Simulated"
@@ -258,6 +258,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public ICommand ClearLogsCommand { get; }
     public ICommand RestrictedActionCommand { get; }
     public ICommand StartActiveTabCommand { get; }
+    public ICommand CancelOperationCommand { get; }
 
     public MainWindowViewModel(
         AppEngine engine,
@@ -280,32 +281,39 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         _apkTimeoutSeconds = config.Current.ApkInstallTimeoutSeconds;
         _serialBaudRate = config.Current.SerialBaudRate;
 
-        NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; });
-        ScanDevicesCommand = new RelayCommand(_ => _ = ScanDevicesAsync());
-        RefreshInfoCommand = new RelayCommand(_ => _ = RefreshInfoAsync());
-        ProbeSerialCommand = new RelayCommand(_ => _ = ProbeSerialAsync());
-        RebootDeviceCommand = new RelayCommand(_ => _ = RebootDeviceAsync());
-        InstallApkCommand = new RelayCommand(_ => _ = InstallApkAsync());
-        RunMaintenanceCommand = new RelayCommand(_ => _ = RunMaintenanceAsync());
-        InspectArchiveCommand = new RelayCommand(_ => InspectArchive());
+        NavigateCommand = new RelayCommand(p => { if (p is string page) ApplyInitialTab(page); });
+        ScanDevicesCommand = new RelayCommand(_ => DispatchGuarded(() => ScanDevicesAsync()), _ => !IsBusy);
+        RefreshInfoCommand = new RelayCommand(_ => DispatchGuarded(() => RefreshInfoAsync()), _ => !IsBusy);
+        ProbeSerialCommand = new RelayCommand(_ => DispatchGuarded(() => ProbeSerialAsync()), _ => !IsBusy);
+        RebootDeviceCommand = new RelayCommand(_ => DispatchGuarded(() => RebootDeviceAsync()), _ => !IsBusy);
+        InstallApkCommand = new RelayCommand(_ => DispatchGuarded(() => InstallApkAsync()), _ => !IsBusy);
+        RunMaintenanceCommand = new RelayCommand(_ => DispatchGuarded(() => RunMaintenanceAsync()), _ => !IsBusy);
+        InspectArchiveCommand = new RelayCommand(_ => DispatchGuarded(() => InspectArchiveAsync()), _ => !IsBusy);
         SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
         BackupConfigCommand = new RelayCommand(_ => BackupConfig());
         RestoreConfigCommand = new RelayCommand(_ => RestoreConfig());
         ClearLogsCommand = new RelayCommand(_ => ClearConsole());
         RestrictedActionCommand = new RelayCommand(p => ExplainRestrictedOperation(p?.ToString() ?? "Operation"));
-        StartActiveTabCommand = new RelayCommand(_ => _ = RunPrimaryStartActionAsync());
+        StartActiveTabCommand = new RelayCommand(_ => DispatchGuarded(() => RunPrimaryStartActionAsync()), _ => !IsBusy);
+        CancelOperationCommand = new RelayCommand(_ => CancelActiveOperation(), _ => IsBusy);
 
         WriteStartupBanner();
         RefreshHistory();
+        RefreshProfiles();
         RefreshRecentProjects();
 
-        _logger.EntryWritten += (_, e) => PostToUi(() =>
+        _logEntryHandler = (_, e) => PostToUi(() =>
         {
             Logs.Insert(0, e);
             while (Logs.Count > 500) Logs.RemoveAt(Logs.Count - 1);
             AppendConsole($"[{e.TimestampUtc.ToLocalTime():HH:mm:ss}] {e.Category}: {e.Message}", ColorForLogLevel(e.Level));
         });
-        _deviceManager.HistoryChanged += (_, _) => PostToUi(RefreshHistory);
+        _historyChangedHandler = (_, _) => PostToUi(RefreshHistory);
+        _profilesChangedHandler = (_, _) => PostToUi(RefreshProfiles);
+
+        _logger.EntryWritten += _logEntryHandler;
+        _deviceManager.HistoryChanged += _historyChangedHandler;
+        _deviceManager.ProfilesChanged += _profilesChangedHandler;
 
         if (Application.Current is not null)
         {
@@ -315,7 +323,98 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool ApplyInitialTab(string? tab)
+    {
+        var normalized = ProjectFileFormat.NormalizeTab(tab);
+        if (normalized is null)
+        {
+            _logger.Warn("UI", $"Ignoring invalid tab identifier '{tab}'; keeping '{ActivePage}'.");
+            return false;
+        }
+        ActivePage = normalized;
+        return true;
+    }
+
     public void StopTimers() => _clockTimer?.Stop();
+
+    public void CancelActiveOperation()
+    {
+        var cts = _activeOpCts;
+        if (cts is not null && !cts.IsCancellationRequested)
+        {
+            StatusMessage = "Canceling current operation...";
+            AppendConsole(">> Cancel requested...", "#FBBF24");
+            cts.Cancel();
+        }
+    }
+
+    public void ReportUnexpectedError(string source, Exception ex)
+    {
+        var err = _engine.Errors.Handle("UI_UNHANDLED", $"Unexpected error in {source}: {ex.Message}", ex);
+        _logger.Error("UI", err.Message, ex.GetType().Name);
+        StatusMessage = err.Message;
+        AppendConsole($"> ERROR [{err.Code}]: {err.Message}", "#F87171");
+    }
+
+    private void DispatchGuarded(Func<Task> taskFactory)
+    {
+        _ = RunTaskWithTrapAsync(taskFactory);
+    }
+
+    private async Task RunTaskWithTrapAsync(Func<Task> taskFactory)
+    {
+        try
+        {
+            await taskFactory();
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Operation canceled.";
+            AppendConsole("> Operation canceled.", "#FBBF24");
+        }
+        catch (Exception ex)
+        {
+            ReportUnexpectedError("Operation", ex);
+        }
+    }
+
+    private async Task<bool> RunGuardedAsync(string operationName, Func<CancellationToken, Task> action)
+    {
+        if (!await _opGate.WaitAsync(0))
+        {
+            StatusMessage = $"Another operation is currently running; cannot start '{operationName}'.";
+            AppendConsole($"> [BUSY] Ignored concurrent '{operationName}' request.", "#FBBF24");
+            _logger.Warn("UI", $"Blocked concurrent operation: {operationName}");
+            return false;
+        }
+
+        using var cts = new CancellationTokenSource();
+        _activeOpCts = cts;
+        IsBusy = true;
+        try
+        {
+            await action(cts.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = $"{operationName} canceled.";
+            AppendConsole($"> {operationName} canceled.", "#FBBF24");
+            _logger.Warn("UI", $"{operationName} was canceled by user.");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            ReportUnexpectedError(operationName, ex);
+            return false;
+        }
+        finally
+        {
+            _activeOpCts = null;
+            IsBusy = false;
+            _opGate.Release();
+        }
+    }
 
     private void WriteStartupBanner()
     {
@@ -327,36 +426,37 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         ConsoleLines.Add(new ConsoleLogLine("> Click the port refresh button (≡) or START to scan real devices.", "#9CA3AF"));
     }
 
-    private async Task RunPrimaryStartActionAsync()
-    {
-        if (IsCdmaPage || IsNet3g4gPage)
+    public Task RunPrimaryStartActionAsync()
+        => RunGuardedAsync("Start", async ct =>
         {
-            if (SelectedDevice is { Transport: DeviceTransportKind.SerialPort })
+            if (IsCdmaPage || IsNet3g4gPage)
             {
-                await ProbeSerialAsync();
-            }
-            else
-            {
-                AppendConsole(">> Starting Device & Serial Port Scan...", "#E098A4");
-                await ScanDevicesAsync();
                 if (SelectedDevice is { Transport: DeviceTransportKind.SerialPort })
-                    await ProbeSerialAsync();
+                {
+                    await ProbeSerialCoreAsync(ct);
+                }
                 else
-                    AppendConsole("> Note: Carrier unlock / NV / SPC / Policyman commands are restricted and unavailable in H-QCDMA.", "#FBBF24");
+                {
+                    AppendConsole(">> Starting Device & Serial Port Scan...", "#E098A4");
+                    await ScanDevicesCoreAsync(ct);
+                    if (SelectedDevice is { Transport: DeviceTransportKind.SerialPort })
+                        await ProbeSerialCoreAsync(ct);
+                    else
+                        AppendConsole("> Note: Carrier unlock / NV / SPC / Policyman commands are restricted and unavailable in H-QCDMA.", "#FBBF24");
+                }
+                return;
             }
-            return;
-        }
 
-        if (IsAdbPage || IsSamsungPage || IsLgPage)
-        {
-            await ScanDevicesAsync();
-            if (SelectedDevice is { Transport: DeviceTransportKind.Adb, State: DeviceConnectionState.Connected }
-                or { IsSimulatedTestDevice: true })
+            if (IsAdbPage || IsSamsungPage || IsLgPage)
             {
-                await RefreshInfoAsync();
+                await ScanDevicesCoreAsync(ct);
+                if (SelectedDevice is { Transport: DeviceTransportKind.Adb, State: DeviceConnectionState.Connected }
+                    or { IsSimulatedTestDevice: true })
+                {
+                    await RefreshInfoCoreAsync(ct);
+                }
             }
-        }
-    }
+        });
 
     private void ExplainRestrictedOperation(string label)
     {
@@ -366,205 +466,179 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         _logger.Warn("Policy", msg);
     }
 
-    public async Task ScanDevicesAsync()
-    {
-        IsBusy = true;
-        StatusMessage = "Scanning ADB & Serial/COM ports...";
-        AppendConsole(">> Scanning ADB devices and Serial/COM ports...", "#E098A4");
-        try
-        {
-            var res = await _deviceManager.ScanDevicesAsync();
-            PostToUi(() =>
-            {
-                Devices.Clear();
-                if (res.Value is not null)
-                {
-                    foreach (var d in res.Value) Devices.Add(d);
-                }
-                SelectedDevice = _deviceManager.SelectedDevice;
-                Raise(nameof(AdbStatus));
-                StatusMessage = $"Scan complete: {Devices.Count} item(s) detected.";
-                AppendConsole($"> Detected {Devices.Count} device/port item(s).", Devices.Count > 0 ? "#4BE07C" : "#9CA3AF");
-                foreach (var lost in _deviceManager.LastDisconnectedIds)
-                    AppendConsole($"  ! DISCONNECTED: {lost}", "#FBBF24");
-                foreach (var d in Devices)
-                {
-                    var extra = !string.IsNullOrWhiteSpace(d.VidPid) ? $" VID:PID={d.VidPid}" : string.Empty;
-                    AppendConsole($"  • {d.DisplayName} [{d.Transport}] — {d.State} ({d.Id}){extra}", d.IsSimulatedTestDevice ? "#FBBF24" : "#56D4E8");
-                }
-            });
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+    public Task ScanDevicesAsync() => RunGuardedAsync("ScanDevices", ScanDevicesCoreAsync);
 
-    public async Task RefreshInfoAsync()
+    private async Task ScanDevicesCoreAsync(CancellationToken ct)
     {
-        IsBusy = true;
-        try
+        StatusMessage = "Scanning ADB, Serial/COM, and USB/WPD devices...";
+        AppendConsole(">> Scanning ADB devices, Serial/COM ports, and USB/WPD hardware...", "#E098A4");
+        var res = await _deviceManager.ScanDevicesAsync(ct);
+        if (!res.IsSuccess)
         {
-            if (SelectedDevice is not null)
-                AppendConsole($"> PORT : {SelectedDevice.DisplayName} ({SelectedDevice.Id})", "#E6E244");
-            AppendConsole(">> Reading authorized device properties...", "#E098A4");
-            var res = await _deviceManager.RefreshSelectedDeviceInfoAsync();
-            if (res.IsSuccess && res.Value is not null)
+            AppendConsole($"> ERROR [{res.Error!.Code}]: {res.Error.Message}", "#F87171");
+            StatusMessage = res.Error.Message;
+            return;
+        }
+
+        PostToUi(() =>
+        {
+            Devices.Clear();
+            if (res.Value is not null)
             {
-                var d = res.Value;
-                AppendConsole($"> Manufacturer   : {d.Manufacturer ?? "N/A"}", "#4BE07C");
-                AppendConsole($"> Model          : {d.Model ?? d.DisplayName}", "#4BE07C");
-                AppendConsole($"> Android Ver    : {d.AndroidVersion ?? "N/A"}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(d.SdkLevel))
-                    AppendConsole($"> SDK Level      : {d.SdkLevel}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(d.SecurityPatch))
-                    AppendConsole($"> Security Patch : {d.SecurityPatch}", "#56D4E8");
-                AppendConsole($"> Build ID       : {d.BuildId ?? "N/A"}", "#56D4E8");
-                AppendConsole($"> Product        : {d.Product ?? "N/A"}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(d.Hardware))
-                    AppendConsole($"> Hardware       : {d.Hardware}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(d.Platform))
-                    AppendConsole($"> Platform       : {d.Platform}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(d.CpuAbi))
-                    AppendConsole($"> CPU ABI        : {d.CpuAbi}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(d.VidPid))
-                    AppendConsole($"> USB VID:PID    : {d.VidPid}", "#56D4E8");
-                StatusMessage = $"Updated info for {d.DisplayName}";
-            }
-            else
-            {
-                AppendConsole($"> ERROR: {res.Error!.Message}", "#F87171");
-                StatusMessage = res.Error.Message;
+                foreach (var d in res.Value) Devices.Add(d);
             }
             SelectedDevice = _deviceManager.SelectedDevice;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+            Raise(nameof(AdbStatus));
+            StatusMessage = $"Scan complete: {Devices.Count} item(s) detected.";
+            AppendConsole($"> Detected {Devices.Count} device/port item(s).", Devices.Count > 0 ? "#4BE07C" : "#9CA3AF");
+            foreach (var lost in _deviceManager.LastDisconnectedIds)
+                AppendConsole($"  ! DISCONNECTED: {lost}", "#FBBF24");
+            foreach (var d in Devices)
+            {
+                var extra = !string.IsNullOrWhiteSpace(d.VidPid) ? $" VID:PID={d.VidPid}" : string.Empty;
+                var cls = !string.IsNullOrWhiteSpace(d.PnpClass) ? $"/{d.PnpClass}" : string.Empty;
+                AppendConsole($"  • {d.DisplayName} [{d.Transport}{cls}] — {d.State} ({d.Id}){extra}", d.IsSimulatedTestDevice ? "#FBBF24" : "#56D4E8");
+            }
+            foreach (var hint in _deviceManager.LastScanHints)
+                AppendConsole($"> {hint}", "#FBBF24");
+        });
     }
 
-    public async Task ProbeSerialAsync()
-    {
-        IsBusy = true;
-        try
-        {
-            AppendConsole($"> PORT : {SelectedDevice?.Id ?? "(none)"} @ {SerialBaudRate} baud", "#E6E244");
-            AppendConsole(">> Opening serial port (read-only diagnostic probe)...", "#E098A4");
-            var res = await _deviceManager.ProbeSelectedSerialPortAsync(QueryAtiOnProbe);
-            if (res.IsSuccess && res.Value is not null)
-            {
-                var r = res.Value;
-                AppendConsole($"> {r.Message}", r.OpenedSuccessfully ? "#4BE07C" : "#FBBF24");
-                if (r.OpenedSuccessfully)
-                    AppendConsole($"> Signals        : CTS={r.CtsHolding}  DSR={r.DsrHolding}  CD={r.CdHolding}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(r.AtiResponse))
-                    AppendConsole($"> ATI Response   : {r.AtiResponse}", "#4BE07C");
-                if (!string.IsNullOrWhiteSpace(r.ModemManufacturer))
-                    AppendConsole($"> Modem Mfg      : {r.ModemManufacturer}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(r.ModemModel))
-                    AppendConsole($"> Modem Model    : {r.ModemModel}", "#56D4E8");
-                if (!string.IsNullOrWhiteSpace(r.ModemFirmware))
-                    AppendConsole($"> Modem Firmware : {r.ModemFirmware}", "#56D4E8");
-                StatusMessage = r.Message;
-            }
-            else
-            {
-                AppendConsole($"> ERROR [{res.Error!.Code}]: {res.Error.Message}", "#F87171");
-                StatusMessage = res.Error.Message;
-            }
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+    public Task RefreshInfoAsync() => RunGuardedAsync("ReadDeviceInfo", RefreshInfoCoreAsync);
 
-    public async Task RebootDeviceAsync()
+    private async Task RefreshInfoCoreAsync(CancellationToken ct)
     {
-        IsBusy = true;
-        try
-        {
-            var res = await _deviceManager.RebootSelectedDeviceAsync(RebootConfirmed);
-            if (res.IsSuccess)
-            {
-                AppendConsole($"> {res.Value}", "#4BE07C");
-                StatusMessage = res.Value!;
-            }
-            else
-            {
-                AppendConsole($"> ERROR [{res.Error!.Code}]: {res.Error.Message}", "#F87171");
-                StatusMessage = res.Error.Message;
-            }
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    public async Task InstallApkAsync()
-    {
-        IsBusy = true;
-        ApkResult = "Validating APK and target device...";
-        AppendConsole(">> Starting APK Installation...", "#E098A4");
-        try
-        {
-            var res = await _deviceManager.InstallApkAsync(ApkPath);
-            ApkResult = res.IsSuccess ? res.Value! : $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
-            AppendConsole($"> {ApkResult}", res.IsSuccess ? "#4BE07C" : "#F87171");
-            StatusMessage = ApkResult;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    public async Task RunMaintenanceAsync()
-    {
-        IsBusy = true;
-        AppendConsole(">> Running Downloads Maintenance (SHA-256)...", "#E098A4");
-        try
-        {
-            var res = await _deviceManager.RunMaintenanceAsync(MaintenanceDir, MaintenanceConfirmedCleanup);
-            if (res.IsSuccess && res.Value is not null)
-            {
-                var s = res.Value;
-                MaintenanceResult = $"checked={s.Checked}, verified={s.Verified}, removed={s.Removed}, reclaimed={s.BytesReclaimed} bytes (cleanup={MaintenanceConfirmedCleanup})";
-                AppendConsole($"> Maintenance finished...OK ({MaintenanceResult})", "#4BE07C");
-            }
-            else
-            {
-                MaintenanceResult = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
-                AppendConsole($"> {MaintenanceResult}", "#F87171");
-            }
-            StatusMessage = MaintenanceResult;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    public void InspectArchive()
-    {
-        ArchiveEntries.Clear();
-        var res = ArchiveInspector.ListZipEntries(ArchivePath);
+        if (SelectedDevice is not null)
+            AppendConsole($"> PORT : {SelectedDevice.DisplayName} ({SelectedDevice.Id})", "#E6E244");
+        AppendConsole(">> Reading authorized device properties...", "#E098A4");
+        var res = await _deviceManager.RefreshSelectedDeviceInfoAsync(ct);
         if (res.IsSuccess && res.Value is not null)
         {
-            foreach (var item in res.Value) ArchiveEntries.Add(item);
-            var unsafeCount = res.Value.Count(e => !e.IsPathSafe);
-            ArchiveResult = $"Inspected {res.Value.Count} entries ({unsafeCount} unsafe path(s) flagged).";
-            AppendConsole($"> Archive inspected...OK ({ArchiveResult})", unsafeCount == 0 ? "#4BE07C" : "#FBBF24");
+            var d = res.Value;
+            AppendConsole($"> Manufacturer   : {d.Manufacturer ?? "N/A"}", "#4BE07C");
+            AppendConsole($"> Model          : {d.Model ?? d.DisplayName}", "#4BE07C");
+            AppendConsole($"> Android Ver    : {d.AndroidVersion ?? "N/A"}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(d.SdkLevel))
+                AppendConsole($"> SDK Level      : {d.SdkLevel}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(d.SecurityPatch))
+                AppendConsole($"> Security Patch : {d.SecurityPatch}", "#56D4E8");
+            AppendConsole($"> Build ID       : {d.BuildId ?? "N/A"}", "#56D4E8");
+            AppendConsole($"> Product        : {d.Product ?? "N/A"}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(d.Hardware))
+                AppendConsole($"> Hardware       : {d.Hardware}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(d.Platform))
+                AppendConsole($"> Platform       : {d.Platform}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(d.CpuAbi))
+                AppendConsole($"> CPU ABI        : {d.CpuAbi}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(d.VidPid))
+                AppendConsole($"> USB VID:PID    : {d.VidPid}", "#56D4E8");
+            StatusMessage = $"Updated info for {d.DisplayName}";
         }
         else
         {
-            ArchiveResult = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
-            AppendConsole($"> {ArchiveResult}", "#F87171");
+            AppendConsole($"> ERROR [{res.Error!.Code}]: {res.Error.Message}", "#F87171");
+            StatusMessage = res.Error.Message;
         }
-        StatusMessage = ArchiveResult;
+        PostToUi(() => SelectedDevice = _deviceManager.SelectedDevice);
     }
+
+    public Task ProbeSerialAsync() => RunGuardedAsync("SerialProbe", ProbeSerialCoreAsync);
+
+    private async Task ProbeSerialCoreAsync(CancellationToken ct)
+    {
+        AppendConsole($"> PORT : {SelectedDevice?.Id ?? "(none)"} @ {SerialBaudRate} baud", "#E6E244");
+        AppendConsole(">> Opening serial port (read-only diagnostic probe)...", "#E098A4");
+        var res = await _deviceManager.ProbeSelectedSerialPortAsync(QueryAtiOnProbe, ct);
+        if (res.IsSuccess && res.Value is not null)
+        {
+            var r = res.Value;
+            AppendConsole($"> {r.Message}", r.OpenedSuccessfully ? "#4BE07C" : "#FBBF24");
+            if (r.OpenedSuccessfully)
+                AppendConsole($"> Signals        : CTS={r.CtsHolding}  DSR={r.DsrHolding}  CD={r.CdHolding}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(r.AtiResponse))
+                AppendConsole($"> ATI Response   : {r.AtiResponse}", "#4BE07C");
+            if (!string.IsNullOrWhiteSpace(r.ModemManufacturer))
+                AppendConsole($"> Modem Mfg      : {r.ModemManufacturer}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(r.ModemModel))
+                AppendConsole($"> Modem Model    : {r.ModemModel}", "#56D4E8");
+            if (!string.IsNullOrWhiteSpace(r.ModemFirmware))
+                AppendConsole($"> Modem Firmware : {r.ModemFirmware}", "#56D4E8");
+            StatusMessage = r.Message;
+        }
+        else
+        {
+            AppendConsole($"> ERROR [{res.Error!.Code}]: {res.Error.Message}", "#F87171");
+            StatusMessage = res.Error.Message;
+        }
+    }
+
+    public Task RebootDeviceAsync() => RunGuardedAsync("RebootDevice", async ct =>
+    {
+        var res = await _deviceManager.RebootSelectedDeviceAsync(RebootConfirmed, ct);
+        if (res.IsSuccess)
+        {
+            AppendConsole($"> {res.Value}", "#4BE07C");
+            StatusMessage = res.Value!;
+        }
+        else
+        {
+            AppendConsole($"> ERROR [{res.Error!.Code}]: {res.Error.Message}", "#F87171");
+            StatusMessage = res.Error.Message;
+        }
+    });
+
+    public Task InstallApkAsync() => RunGuardedAsync("InstallApk", async ct =>
+    {
+        ApkResult = "Validating APK and target device...";
+        AppendConsole(">> Starting APK Installation...", "#E098A4");
+        var res = await _deviceManager.InstallApkAsync(ApkPath, ct);
+        ApkResult = res.IsSuccess ? res.Value! : $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+        AppendConsole($"> {ApkResult}", res.IsSuccess ? "#4BE07C" : "#F87171");
+        StatusMessage = ApkResult;
+    });
+
+    public Task RunMaintenanceAsync() => RunGuardedAsync("Maintenance", async ct =>
+    {
+        AppendConsole(">> Running Downloads Maintenance (SHA-256 hash & cleanup check)...", "#E098A4");
+        var res = await _deviceManager.RunMaintenanceAsync(MaintenanceDir, MaintenanceConfirmedCleanup, ct);
+        if (res.IsSuccess && res.Value is not null)
+        {
+            var s = res.Value;
+            MaintenanceResult = $"checked={s.Checked}, hashed={s.Hashed}, verified={s.Verified}, removed={s.Removed}, skippedActive={s.SkippedActive}, errors={s.SkippedErrors}, reclaimed={s.BytesReclaimed} bytes (cleanup={MaintenanceConfirmedCleanup})";
+            AppendConsole($"> Maintenance finished...OK ({MaintenanceResult})", "#4BE07C");
+        }
+        else
+        {
+            MaintenanceResult = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+            AppendConsole($"> {MaintenanceResult}", "#F87171");
+        }
+        StatusMessage = MaintenanceResult;
+    });
+
+    public void InspectArchive() => InspectArchiveAsync().GetAwaiter().GetResult();
+
+    public Task InspectArchiveAsync() => RunGuardedAsync("InspectArchive", async ct =>
+    {
+        var path = ArchivePath;
+        var res = await Task.Run(() => ArchiveInspector.ListZipEntries(path), ct).ConfigureAwait(false);
+        PostToUi(() =>
+        {
+            ArchiveEntries.Clear();
+            if (res.IsSuccess && res.Value is not null)
+            {
+                foreach (var item in res.Value) ArchiveEntries.Add(item);
+                var unsafeCount = res.Value.Count(e => !e.IsPathSafe);
+                ArchiveResult = $"Inspected {res.Value.Count} entries ({unsafeCount} unsafe path(s) flagged).";
+                AppendConsole($"> Archive inspected...OK ({ArchiveResult})", unsafeCount == 0 ? "#4BE07C" : "#FBBF24");
+            }
+            else
+            {
+                ArchiveResult = $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
+                AppendConsole($"> {ArchiveResult}", "#F87171");
+            }
+            StatusMessage = ArchiveResult;
+        });
+    });
 
     public void SaveSettings()
     {
@@ -572,11 +646,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             SchemaVersion = AppMetadata.ConfigSchemaVersion,
             Theme = IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light,
-            CustomAdbPath = CustomAdbPath.Trim(),
+            CustomAdbPath = (CustomAdbPath ?? string.Empty).Trim(),
             CommandTimeoutSeconds = CommandTimeoutSeconds,
             ApkInstallTimeoutSeconds = ApkTimeoutSeconds,
             SerialBaudRate = SerialBaudRate,
-            DownloadsDirectory = MaintenanceDir.Trim(),
+            DownloadsDirectory = (MaintenanceDir ?? string.Empty).Trim(),
             ExplicitTestModeEnabled = ExplicitTestMode,
             MaxHistoryEntries = _config.Current.MaxHistoryEntries,
             UiFontSize = _config.Current.UiFontSize,
@@ -586,6 +660,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         var res = _config.Save(updated);
         if (res.IsSuccess)
         {
+            // Sync normalized/trimmed values back into UI properties.
+            SyncSettingsFromConfig();
             _deviceManager.RefreshTransportSettings();
             ApplyTheme();
             SettingsStatus = "Settings saved securely (atomic write).";
@@ -603,10 +679,20 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     {
         try
         {
-            var backupFile = Path.Combine(_engine.DataDirectory, $"settings-backup-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            var uniqueName = $"settings-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N")[..4]}.json";
+            var backupFile = Path.Combine(_engine.DataDirectory, uniqueName);
             var res = _config.CreateBackup(backupFile);
-            SettingsStatus = res.IsSuccess ? $"Backup saved: {backupFile} (SHA-256: {res.Value![..12]}...)" : $"ERROR [{res.Error!.Code}]: {res.Error.Message}";
-            AppendConsole($"> {SettingsStatus}", res.IsSuccess ? "#4BE07C" : "#F87171");
+            if (res.IsSuccess && !string.IsNullOrEmpty(res.Value))
+            {
+                var shortHash = res.Value.Length >= 12 ? res.Value[..12] : res.Value;
+                SettingsStatus = $"Backup saved: {backupFile} (SHA-256: {shortHash}...)";
+                AppendConsole($"> {SettingsStatus}", "#4BE07C");
+            }
+            else
+            {
+                SettingsStatus = $"ERROR [{res.Error?.Code ?? "BACKUP_FAILED"}]: {res.Error?.Message ?? "Failed to create backup."}";
+                AppendConsole($"> {SettingsStatus}", "#F87171");
+            }
         }
         catch (Exception ex)
         {
@@ -615,31 +701,32 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    public void RestoreConfig()
+    public void RestoreConfig(string? backupFilePath = null)
     {
         try
         {
-            var latest = Directory.GetFiles(_engine.DataDirectory, "settings-backup-*.json").OrderByDescending(f => f).FirstOrDefault();
-            if (latest is null)
+            var target = string.IsNullOrWhiteSpace(backupFilePath)
+                ? Directory.GetFiles(_engine.DataDirectory, "settings-backup-*.json").OrderByDescending(f => f).FirstOrDefault()
+                : backupFilePath;
+
+            if (target is null)
             {
                 SettingsStatus = "No backup file found in data directory.";
                 AppendConsole($"> {SettingsStatus}", "#FBBF24");
                 return;
             }
-            var res = _config.RestoreBackup(latest);
+            var res = _config.RestoreBackup(target);
             if (res.IsSuccess)
             {
-                CustomAdbPath = _config.Current.CustomAdbPath;
-                CommandTimeoutSeconds = _config.Current.CommandTimeoutSeconds;
-                ApkTimeoutSeconds = _config.Current.ApkInstallTimeoutSeconds;
-                SerialBaudRate = _config.Current.SerialBaudRate;
-                MaintenanceDir = _config.Current.DownloadsDirectory;
-                ExplicitTestMode = _config.Current.ExplicitTestModeEnabled;
-                IsDarkTheme = _config.Current.Theme == AppThemeMode.Dark;
-                SettingsStatus = $"Restored from {Path.GetFileName(latest)} (SHA-256 verified).";
+                SyncSettingsFromConfig();
+                _deviceManager.RefreshTransportSettings();
+                RefreshRecentProjects();
+                ApplyTheme();
+                SettingsStatus = $"Restored from {Path.GetFileName(target)} (SHA-256 verified).";
                 AppendConsole($"> {SettingsStatus}", "#4BE07C");
                 Raise(nameof(IsTestModeBannerVisible));
                 Raise(nameof(SystemStatusText));
+                Raise(nameof(AdbStatus));
             }
             else
             {
@@ -654,11 +741,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    private void SyncSettingsFromConfig()
+    {
+        CustomAdbPath = _config.Current.CustomAdbPath;
+        CommandTimeoutSeconds = _config.Current.CommandTimeoutSeconds;
+        ApkTimeoutSeconds = _config.Current.ApkInstallTimeoutSeconds;
+        SerialBaudRate = _config.Current.SerialBaudRate;
+        MaintenanceDir = _config.Current.DownloadsDirectory;
+        ExplicitTestMode = _config.Current.ExplicitTestModeEnabled;
+        IsDarkTheme = _config.Current.Theme == AppThemeMode.Dark;
+    }
+
     public OperationResult<string> ExportLogFile()
     {
         try
         {
-            var outPath = Path.Combine(_engine.DataDirectory, $"hqcdma-console-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            var outPath = Path.Combine(_engine.DataDirectory, $"hqcdma-console-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.log");
             var content = string.Join(Environment.NewLine, ConsoleLines.Select(l => l.Text)) + Environment.NewLine;
             PathSafety.AtomicWriteAllText(outPath, content);
             StatusMessage = $"Console log exported to {outPath}";
@@ -672,6 +770,20 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             AppendConsole($"> ERROR: {msg}", "#F87171");
             return OperationResult<string>.Fail("LOG_EXPORT_FAILED", msg, ex: ex);
         }
+    }
+
+    public async Task<OperationResult<HqProjectDocument>?> NewProjectWithPromptAsync(string? name = null)
+    {
+        if (_isProjectDirty && ConfirmDiscardUnsavedAsync is not null && !await ConfirmDiscardUnsavedAsync())
+            return null;
+        return NewProject(name);
+    }
+
+    public async Task<OperationResult<HqProjectDocument>?> OpenProjectWithPromptAsync(string path)
+    {
+        if (_isProjectDirty && ConfirmDiscardUnsavedAsync is not null && !await ConfirmDiscardUnsavedAsync())
+            return null;
+        return OpenProject(path);
     }
 
     public OperationResult<HqProjectDocument> NewProject(string? name = null)
@@ -723,14 +835,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         _currentProjectPath = fullPath;
         _isProjectDirty = false;
 
-        if (!string.IsNullOrWhiteSpace(doc.SelectedTab) &&
-            doc.SelectedTab is "CDMA" or "3G4G" or "SAMSUNG" or "LG" or "ADB" or "Settings" or "Info")
-        {
-            ActivePage = doc.SelectedTab;
-        }
+        if (!string.IsNullOrWhiteSpace(doc.SelectedTab))
+            ApplyInitialTab(doc.SelectedTab);
 
         if (doc.BaudRate is int b && SerialDiagnosticsService.IsSupportedBaudRate(b))
             SerialBaudRate = b;
+
+        // Restore saved referenced paths into corresponding tab fields.
+        foreach (var rp in doc.ReferencedPaths ?? Array.Empty<string>())
+        {
+            if (rp.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
+                ApkPath = rp;
+            else if (rp.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                ArchivePath = rp;
+            else if (Directory.Exists(rp))
+                MaintenanceDir = rp;
+        }
 
         Raise(nameof(CurrentProject));
         Raise(nameof(CurrentProjectName));
@@ -769,10 +889,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
 
         var refs = new List<string>();
+        void AddUniqueRef(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var t = value.Trim();
+            if (!refs.Contains(t, StringComparer.OrdinalIgnoreCase))
+                refs.Add(t);
+        }
+
         if (_currentProject?.ReferencedPaths is not null)
-            refs.AddRange(_currentProject.ReferencedPaths);
-        if (!string.IsNullOrWhiteSpace(ApkPath) && !refs.Contains(ApkPath, StringComparer.OrdinalIgnoreCase))
-            refs.Add(ApkPath);
+        {
+            foreach (var existing in _currentProject.ReferencedPaths)
+                AddUniqueRef(existing);
+        }
+        AddUniqueRef(ApkPath);
+        AddUniqueRef(ArchivePath);
+        AddUniqueRef(MaintenanceDir);
 
         var nameToSave = string.IsNullOrWhiteSpace(_currentProjectName)
             ? Path.GetFileNameWithoutExtension(pathCheck.Value!)
@@ -781,7 +913,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         var doc = new HqProjectDocument(
             ProjectFileFormat.CurrentFormatVersion,
             string.IsNullOrWhiteSpace(nameToSave) ? "Untitled Project" : nameToSave,
-            _currentProject?.CreatedBy ?? AppMetadata.DeveloperName,
+            _currentProject?.CreatedBy ?? (string.IsNullOrWhiteSpace(Environment.UserName) ? "User" : Environment.UserName),
             DateTimeOffset.UtcNow,
             _projectNotes,
             refs,
@@ -850,18 +982,24 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private void RefreshRecentProjects()
     {
-        RecentProjects.Clear();
-        foreach (var p in _config.Current.RecentProjects)
-            RecentProjects.Add(p);
+        PostToUi(() =>
+        {
+            RecentProjects.Clear();
+            foreach (var p in _config.Current.RecentProjects)
+                RecentProjects.Add(p);
+        });
     }
 
     private void ClearConsole()
     {
         _logger.ClearInMemory();
-        Logs.Clear();
-        ConsoleLines.Clear();
-        WriteStartupBanner();
-        StatusMessage = "Console log cleared.";
+        PostToUi(() =>
+        {
+            Logs.Clear();
+            ConsoleLines.Clear();
+            WriteStartupBanner();
+            StatusMessage = "Console log cleared.";
+        });
     }
 
     private void AppendConsole(string text, string colorHex)
@@ -904,6 +1042,25 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         foreach (var h in _history.GetAll()) History.Add(h);
     }
 
+    private void RefreshProfiles()
+    {
+        DeviceProfiles.Clear();
+        foreach (var p in _deviceManager.SavedProfiles) DeviceProfiles.Add(p);
+    }
+
+    private void RaiseOperationCanExecuteChanged()
+    {
+        (ScanDevicesCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (RefreshInfoCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (ProbeSerialCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (RebootDeviceCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (InstallApkCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (RunMaintenanceCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (InspectArchiveCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (StartActiveTabCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (CancelOperationCommand as RelayCommand)?.RaiseCanExecuteChanged();
+    }
+
     private void RaisePageVisibility()
     {
         Raise(nameof(IsCdmaPage));
@@ -925,4 +1082,16 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private void Raise([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        StopTimers();
+        _logger.EntryWritten -= _logEntryHandler;
+        _deviceManager.HistoryChanged -= _historyChangedHandler;
+        _deviceManager.ProfilesChanged -= _profilesChangedHandler;
+        try { _activeOpCts?.Cancel(); } catch { /* ignore */ }
+        _opGate.Dispose();
+    }
 }
